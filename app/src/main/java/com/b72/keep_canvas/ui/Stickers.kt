@@ -223,7 +223,7 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
             )
             FitTabs(listOf("Stickers", "Stamps", "On display"), listOf(stickers.size, stamps.size, placed.size).map { it.toString() }, tab, { tab = it }, Modifier.padding(top = 14.dp, bottom = 14.dp))
             if (paths.isEmpty() && !busy) Box(Modifier.padding(top = 20.dp).size(132.dp).clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainerHigh).dotGrid(cs.onSurface.copy(alpha = .10f)), contentAlignment = Alignment.Center) {
-                GlyphMark("\uD83D\uDCF7", 84.dp, cs.onSurface.copy(alpha = .35f), Modifier.rotate(-8f), weight = 500)
+                Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(44.dp), tint = cs.onSurfaceVariant)
             }
             if (shown.isEmpty() && !busy) {
                 Text(
@@ -295,10 +295,8 @@ private fun Vitrine(path: String, tags: List<String>, grow: SharedCtx?, onClick:
     val kind = remember(path, aiTick.intValue) { com.b72.keep_canvas.data.ArtifactAi.get(ctx, path)?.kind?.takeIf { it.isNotBlank() } ?: if (isStamp(path)) "Stamp" else "Sticker" }
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open", indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, onClick = onClick)) {
         Case(Modifier.fillMaxWidth().aspectRatio(1f).let { if (grow != null) it.container(grow, "art-$path", 28.dp) else it }, cs.primary) {
-            // cut paper on dotted paper: a faint emoji for what it is, then the object with a hard shadow under it
+            // cut paper on dotted paper: the object with a hard shadow under it
             Box(Modifier.fillMaxSize().dotGrid(cs.onSurface.copy(alpha = .10f)))
-            val mark = remember(name) { name?.let { Glyphs.forName(it) } }
-            if (mark != null) GlyphMark(mark, 150.dp, cs.onSurface.copy(alpha = .07f), Modifier.align(Alignment.BottomEnd).offset(x = 26.dp, y = 30.dp).rotate(((path.hashCode() and 0xff) % 31 - 15).toFloat()))
             img?.let { b ->
                 val r = ((path.hashCode() % 7) - 3) * 1.4f
                 Image(b, null, Modifier.fillMaxSize().padding(16.dp).offset(3.dp, 4.dp).rotate(r), contentScale = ContentScale.Fit, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.Black.copy(alpha = .22f)))
@@ -358,10 +356,8 @@ private fun ArtifactPage(path: String, tags: List<String>, onBack: () -> Unit, o
         }
         // drag to turn the object and look at it from the side
         Case(Modifier.fillMaxWidth().height(400.dp), cs.primary) {
-            // dotted paper, a faint emoji for what it is, and the object above them with a hard shadow, tilting as you drag
+            // dotted paper and the object above it with a hard shadow, tilting as you drag
             Box(Modifier.fillMaxSize().dotGrid(cs.onSurface.copy(alpha = .10f)))
-            val mark = remember(name) { name?.let { Glyphs.forName(it) } }
-            if (mark != null) GlyphMark(mark, 300.dp, cs.onSurface.copy(alpha = .07f), Modifier.align(Alignment.BottomEnd).offset(x = 50.dp, y = 56.dp).rotate(((path.hashCode() and 0xff) % 31 - 15).toFloat()))
             Box(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(vertical = 28.dp)
                     .pointerInput(Unit) {

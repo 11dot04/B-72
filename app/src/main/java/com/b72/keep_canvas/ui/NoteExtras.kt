@@ -325,15 +325,13 @@ private fun RelatedTile(r: Note, ink: Color, onOpen: (String) -> Unit, modifier:
 
 // ---------------------------------------------------------------- toolbar pieces
 
-/** "Add" opens the plus menu; the chevron holds the page's layout, smart extraction and an AI brainstorm. */
+/** "Add" opens the plus menu; the chevron holds smart extraction and an AI brainstorm (the title style lives in the three-dot menu). */
 @Composable
 fun EditSplit(
     container: Color, content: Color, smart: Boolean, layout: String,
     onAdd: () -> Unit, onLayout: (String) -> Unit, onSmart: () -> Unit, onBrainstorm: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
-    if (picking) LayoutSheet(layout, { picking = false }) { onLayout(it) }
     val colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content)
     val turn by animateFloatAsState(if (open) 180f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec<Float>(), label = "chevron")
     Box {
@@ -352,9 +350,6 @@ fun EditSplit(
             },
         )
         GroupedMenu(open, { open = false }, listOf(
-            MenuGroup("Look", listOf(
-                MenuEntry("Title style", { open = false; picking = true }, Icons.Rounded.ViewAgenda, sub = LAYOUTS.firstOrNull { it.id == layout.substringBefore(':') }?.name ?: "Auto"),
-            )),
             MenuGroup("Tools", listOf(
                 MenuEntry(if (smart) "Plain text" else "Smart extraction", { open = false; onSmart() }, Icons.Rounded.AutoAwesome, sub = if (smart) "Show the text as written" else "For notes built around one fact"),
                 MenuEntry("Brainstorm with AI", { open = false; onBrainstorm() }, Icons.Rounded.Lightbulb, sub = "Next steps, questions, connections"),
@@ -365,7 +360,7 @@ fun EditSplit(
 
 /** The three-dot menu: when the note was made and last changed, what is in it, and (kept apart, in red) delete. */
 @Composable
-fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit, onShare: () -> Unit, onTag: (String) -> Unit, onParts: (() -> Unit)? = null, onArchive: (() -> Unit)? = null, onRead: (() -> Unit)? = null, moveTo: List<com.b72.keep_canvas.data.Profile> = emptyList(), onMove: (String) -> Unit = {}) {
+fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit, onShare: () -> Unit, onTag: (String) -> Unit, onStyle: (() -> Unit)? = null, onParts: (() -> Unit)? = null, onArchive: (() -> Unit)? = null, onRead: (() -> Unit)? = null, moveTo: List<com.b72.keep_canvas.data.Profile> = emptyList(), onMove: (String) -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     val now = System.currentTimeMillis()
     val fmt = DateTimeFormatter.ofPattern("EEE d MMM yyyy · HH:mm")
@@ -409,6 +404,7 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val csv = androidx.compose.runtime.remember(note.blocks) { com.b72.keep_canvas.data.ledgerCsv(note.blocks.joinToString("\n") { it.tripText() }) }
             val acts = buildList {
+                if (onStyle != null) add(Triple(Icons.Rounded.ViewAgenda, "Title style", { onDismiss(); onStyle() }))
                 add(Triple(Icons.Rounded.Share, "Share as text", { onDismiss(); onShare() }))
                 if (csv != null) add(Triple(Icons.Rounded.Notes, "Export ledger as CSV", {
                     onDismiss()

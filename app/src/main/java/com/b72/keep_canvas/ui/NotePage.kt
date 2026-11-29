@@ -251,10 +251,10 @@ fun NotePage(
         val wPx = with(density) { w.toPx() }
         val lay = if (title.isNotEmpty()) rememberTitleLay(title, wPx, note.id, style = note.layout) else null
         // a watermark, for some notes: a faint one-colour emoji for what the title is about, half off the bottom right corner, under the words
-        val mark = remember(note.id, note.title) { Glyphs.forNote(note.id, note.title) }
+        val mark = remember(note.id, note.title, note.tags) { Glyphs.forNote(note.id, note.title, note.tags, note.blocks.filter { it.kind == Kind.Text }.joinToString(" ") { it.body }) }
         if (mark != null) GlyphMark(
-            mark, 260.dp, pal.fg.copy(alpha = .075f),
-            Modifier.align(Alignment.BottomEnd).offset(x = 56.dp, y = 50.dp).graphicsLayer { rotationZ = ((note.id.hashCode() and 0xff) % 31 - 15).toFloat() },
+            mark, 112.dp, pal.fg.copy(alpha = .09f),
+            Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 30.dp).graphicsLayer { rotationZ = ((note.id.hashCode() and 0xff) % 25 - 12).toFloat() },
         )
 
         // the line being typed is kept near the middle, so neither the keyboard nor the formatting strip ever covers it
@@ -486,6 +486,8 @@ fun NotePage(
             ctx.startActivity(Intent.createChooser(send, null))
         }
         var details by remember { mutableStateOf(false) }
+        var styling by remember { mutableStateOf(false) }
+        if (styling) LayoutSheet(note.layout, { styling = false }) { onLayout(it) }
         var brainstorm by remember { mutableStateOf(false) }
         var setupAi by remember { mutableStateOf(false) }
         val smartOn = note.blocks.any { it.kind == Kind.Poster }
@@ -510,7 +512,7 @@ fun NotePage(
             trailingContent = {
                 Box {
                     IconButton(onClick = { details = true }) { Icon(Icons.Rounded.MoreVert, "Details and more") }
-                    DetailsMenu(note, details, { details = false }, { askDelete = true }, share, onTag, onParts = if (repo != null) ({ parts = true }) else null, onArchive = if (repo != null) ({ repo.archive(note.id); onBack() }) else null, onRead = if (repo != null && com.b72.keep_canvas.data.Assistant.installed) ({ repo.readNow(note.id) }) else null,
+                    DetailsMenu(note, details, { details = false }, { askDelete = true }, share, onTag, onStyle = { styling = true }, onParts = if (repo != null) ({ parts = true }) else null, onArchive = if (repo != null) ({ repo.archive(note.id); onBack() }) else null, onRead = if (repo != null && com.b72.keep_canvas.data.Assistant.installed) ({ repo.readNow(note.id) }) else null,
                         moveTo = if (repo != null) com.b72.keep_canvas.data.Profiles.all.filter { it.id != repo.profileId } else emptyList(), onMove = { to -> if (repo != null) atScope.launch { if (repo.moveToProfile(note.id, to)) onBack() } })
                 }
             },
