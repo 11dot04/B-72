@@ -64,13 +64,29 @@ object Store {
     /** One save at a time, each through its own temporary file, so two writers can never share a file and leave a torn one behind. */
     private val saving = kotlinx.coroutines.sync.Mutex()
 
-    suspend fun save(ctx: Context, lib: Library, profile: String = Profiles.activeId) = withContext(Dispatchers.IO) {
-        val f = own(ctx, profile)
-        f.parentFile?.mkdirs()
-        saving.withLock {
-            val tmp = File(f.parentFile, "notes.json.tmp")   // beside its own file, so each profile has its own
-            tmp.writeText(AppJson.encodeToString(Library.serializer(), lib))
-            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    /** Numbers each save in the order the edits were made, so a slow older save can never land after a newer one. */
+    private val seqs = java.util.concurrent.atomic.AtomicLong()
+    private val written = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    suspend fun save(ctx: Context, lib: Library, profile: String = Profiles.activeId) {
+        val seq = seqs.incrementAndGet()   // taken before the thread switch, so it follows the order of the edits
+        withContext(Dispatchers.IO) {
+            val f = own(ctx, profile)
+            f.parentFile?.mkdirs()
+            saving.withLock {
+                // a newer snapshot already reached the disk: this older one would only take the notes backwards
+                if ((written[profile] ?: 0L) > seq) return@withLock
+                val bytes = AppJson.encodeToString(Library.serializer(), lib).toByteArray()
+                val tmp = File(f.parentFile, "notes.json.tmp")   // beside its own file, so each profile has its own
+                java.io.FileOutputStream(tmp).use { o -> o.write(bytes); o.fd.sync() }   // on the disk, not just in the cache
+                try {
+                    // replaces the old file in one step: at every moment there is a whole file, old or new
+                    java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                } catch (e: Exception) {
+                    if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+                }
+                written[profile] = seq
+            }
         }
     }
 

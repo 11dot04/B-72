@@ -46,6 +46,8 @@ data class Note(
     @SerialName("ly") val layout: String = "",
     /** When the note was moved to the trash (epoch millis); 0 for a note that is not in it. */
     @SerialName("tr") val trashedAt: Long = 0,
+    /** A colour the person chose for the note (1 and up = a swatch, see NOTE_SWATCHES); 0 = automatic: the cover photo's, else the system's. */
+    @SerialName("cl") val color: Int = 0,
 ) {
     /**
      * The title the person gave the note; failing that, the one the assistant suggested (when it is installed).
@@ -89,11 +91,18 @@ data class Library(
     val archive: List<Note> = emptyList(),
     /** Deleted notes, kept for 30 days. */
     val trash: List<Note> = emptyList(),
+    /** The person's own order of the notes (ids, first to last), used by the "My order" sort; notes not listed come first. */
+    val order: List<String> = emptyList(),
 )
 
 /** One hand-placed item on a canvas. [k] is "m:<Mark>" for a drawn mark or "s:<path>" for a sticker; x, y and w are fractions of the canvas width. */
 @Serializable
 data class Stuck(val id: String, val k: String, val x: Float, val y: Float, val w: Float, val r: Float = 0f, val c: Int = 0, val h: Float = 0f)
+
+/** "x " in front of an item means ticked, so an unticked item that really begins with "x " carries an invisible mark. */
+const val ITEM_ESC = "\u200B"
+fun escItem(s: String) = if (s.startsWith("x ")) ITEM_ESC + s else s
+fun unescItem(s: String) = s.removePrefix(ITEM_ESC)
 
 // ---- helpers for the loose `data` map the Flutter app used (cut-outs, ratings, record fields) ----
 fun Block.str(key: String): String? = (data[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content

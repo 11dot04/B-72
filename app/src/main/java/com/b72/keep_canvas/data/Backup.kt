@@ -1,6 +1,7 @@
 package com.b72.keep_canvas.data
 
 import android.content.Context
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.io.InputStream
@@ -19,6 +20,29 @@ object Backup {
 
     private fun mediaName(path: String) = "${path.hashCode().toUInt()}_${File(path).name}"
 
+    /** Block fields that hold a picture path besides [Block.path]. */
+    private val PATH_KEYS = listOf("cut", "icon")
+
+    /** Rewrites every picture path in the library (notes, archive, trash, stickers, canvas placements) through [f]. */
+    private fun mapPaths(lib: Library, f: (String?) -> String?): Library {
+        fun note(n: Note) = n.copy(blocks = n.blocks.map { b ->
+            var d = b.data
+            for (k in PATH_KEYS) { val v = b.str(k); if (!v.isNullOrEmpty()) d = d + (k to JsonPrimitive(f(v))) }
+            b.copy(path = f(b.path), data = d)
+        })
+        return lib.copy(
+            notes = lib.notes.map { note(it) },
+            archive = lib.archive.map { note(it) },
+            trash = lib.trash.map { note(it) },
+            stickers = lib.stickers.map { s ->
+                val o = s as? JsonObject
+                val p = (o?.get("p") as? JsonPrimitive)?.content
+                if (o != null && p != null) JsonObject(o + ("p" to JsonPrimitive(f(p)))) else s
+            },
+            placed = lib.placed.mapValues { (_, l) -> l.map { s -> if (s.k.startsWith("s:")) s.copy(k = "s:" + f(s.k.removePrefix("s:"))) else s } },
+        )
+    }
+
     fun export(lib: Library, out: OutputStream) {
         ZipOutputStream(out.buffered()).use { zip ->
             val written = HashSet<String>()
@@ -34,17 +58,9 @@ object Backup {
                 }
                 return name
             }
-            val notes = lib.notes.map { n ->
-                n.copy(blocks = n.blocks.map { b ->
-                    val cut = b.str("cut")
-                    b.copy(
-                        path = pack(b.path),
-                        data = if (cut.isNullOrEmpty()) b.data else b.data + ("cut" to JsonPrimitive(pack(cut))),
-                    )
-                })
-            }
+            val packed = mapPaths(lib) { pack(it) }
             zip.putNextEntry(ZipEntry(LIB))
-            zip.write(AppJson.encodeToString(Library.serializer(), lib.copy(notes = notes)).toByteArray())
+            zip.write(AppJson.encodeToString(Library.serializer(), packed).toByteArray())
             zip.closeEntry()
         }
     }
@@ -66,15 +82,7 @@ object Backup {
             }
         }
         val lib = json?.let { runCatching { AppJson.decodeFromString(Library.serializer(), it) }.getOrNull() } ?: return null
-        fun real(p: String?) = if (p != null && p.startsWith(MEDIA)) File(dir, p.removePrefix(MEDIA)).absolutePath else p
-        return lib.copy(notes = lib.notes.map { n ->
-            n.copy(blocks = n.blocks.map { b ->
-                val cut = b.str("cut")
-                b.copy(
-                    path = real(b.path),
-                    data = if (cut != null && cut.startsWith(MEDIA)) b.data + ("cut" to JsonPrimitive(real(cut))) else b.data,
-                )
-            })
-        })
+        fun real(p: String?) = if (p != null && p.startsWith(MEDIA)) File(dir, p.removePrefix(MEDIA).substringAfterLast('/')).absolutePath else p
+        return mapPaths(lib) { real(it) }
     }
 }

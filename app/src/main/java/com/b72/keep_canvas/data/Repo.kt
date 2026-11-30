@@ -20,6 +20,15 @@ import java.io.File
 
 /** The notes the UI shows. Every change is written straight back to files/b72/notes.json. */
 class Repo(private val ctx: Context, private val scope: CoroutineScope) {
+    companion object {
+        /** One repository for the whole process. It must outlive the activity: a rotation, a theme change or a lock
+         *  must never cancel a save that is still on its way to disk, or throw away the notes held in memory. */
+        private val appScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
+        @Volatile private var shared: Repo? = null
+        fun get(ctx: Context): Repo = shared ?: synchronized(this) { shared ?: Repo(ctx.applicationContext, appScope).also { shared = it } }
+    }
+    private var ready = false
+
     var loaded by mutableStateOf<Loaded?>(null)
         private set
 
@@ -100,12 +109,14 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     suspend fun init() {
+        if (ready) return   // the activity came back (rotation, unlock): everything is already here
         Profiles.load(ctx)
         profileId = Profiles.activeId
         loaded = Store.load(ctx, profileId)
         // the trash is emptied of anything older than 30 days
         loaded?.library?.let { l -> val cut = System.currentTimeMillis() - 30 * 86_400_000L; if (l.trash.any { it.trashedAt in 1 until cut }) commit(l.copy(trash = l.trash.filter { it.trashedAt == 0L || it.trashedAt >= cut })) }
         autoClean()
+        ready = true   // only once loaded: a first run that was cancelled half way must be allowed to try again
     }
 
     /** Deletes picture files that no note, cut-out, sticker or placed item refers to any more (and are over a day old, so a note being written is safe). Returns the bytes freed. */
@@ -225,7 +236,7 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
             if (ideasStale(cur)) {
                 if (!tried) { tried = true; session = withContext(Dispatchers.Default) { Assistant.open(ctx) } }
                 session?.let { sn ->
-                    val found = withContext(Dispatchers.Default) { Assistant.ideas(sn, cur.labels().map { it.first }, note(nid)?.title.orEmpty(), cur.field("ocr")) }
+                    val found = withContext(Dispatchers.Default) { Assistant.ideas(sn, cur.labels().map { it.first }, note(nid)?.title.orEmpty(), cur.field("ocr"), note(nid)?.blocks.orEmpty().filter { it.kind == Kind.Text }.joinToString(" ") { it.body }, note(nid)?.tags.orEmpty()) }
                     d = d + ("aiIdeas" to ideasToData(found)) + ("ideasV" to JsonPrimitive(IDEAS_V))
                 }
             }
@@ -548,7 +559,7 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
     /** Crosses an item of a note's checklist off, or back on. Items are marked "x " as in the old app. */
     fun toggleItem(noteId: String, blockId: String, index: Int) {
         val n = note(noteId) ?: return
-        fun flip(s: String) = if (s.startsWith("x ")) s.substring(2) else "x $s"
+        fun flip(s: String) = if (s.startsWith("x ")) escItem(s.substring(2)) else "x $s"
         upsert(n.copy(blocks = n.blocks.map { b ->
             when {
                 b.id != blockId -> b
@@ -561,10 +572,18 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
     /** Adds the notes of a restored backup that are not here yet; existing notes are never overwritten. Returns how many were added. */
     fun merge(lib: Library): Int {
         val cur = loaded?.library ?: return 0
-        val have = cur.notes.map { it.id }.toSet()
+        val have = (cur.notes + cur.archive + cur.trash).map { it.id }.toSet()
         val fresh = lib.notes.filter { it.id !in have }
-        if (fresh.isNotEmpty()) commit(cur.copy(notes = cur.notes + fresh))
-        return fresh.size
+        val freshArchive = lib.archive.filter { it.id !in have }
+        val freshTrash = lib.trash.filter { it.id !in have }
+        fun sp(e: kotlinx.serialization.json.JsonElement) = ((e as? kotlinx.serialization.json.JsonObject)?.get("p") as? kotlinx.serialization.json.JsonPrimitive)?.content
+        val haveStickers = cur.stickers.mapNotNull { sp(it) }.toSet()
+        val freshStickers = lib.stickers.filter { s -> sp(s)?.let { it !in haveStickers } ?: false }
+        val placed = cur.placed + lib.placed.filterKeys { it !in cur.placed }
+        val n = fresh.size + freshArchive.size + freshTrash.size
+        if (n > 0 || freshStickers.isNotEmpty() || placed.size != cur.placed.size)
+            commit(cur.copy(notes = cur.notes + fresh, archive = cur.archive + freshArchive, trash = cur.trash + freshTrash, stickers = cur.stickers + freshStickers, placed = placed))
+        return n
     }
 
     /** Several notes in one write (the canvas stores every card it had to move at once). */
@@ -580,6 +599,22 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
         val n = l.notes.firstOrNull { it.id == id } ?: return
         TripAlerts.cancel(ctx, id)
         commit(l.copy(notes = l.notes.filter { it.id != id }, trash = if (hard) l.trash else l.trash + n.copy(trashedAt = System.currentTimeMillis())))
+    }
+
+    // ---- several notes at once (the selection on the home grid)
+    fun setOrder(ids: List<String>) { val l = loaded?.library ?: return; commit(l.copy(order = ids)) }
+    fun starMany(ids: Set<String>, on: Boolean) { val l = loaded?.library ?: return; commit(l.copy(notes = l.notes.map { if (it.id in ids) it.copy(starred = on) else it })) }
+    fun colorMany(ids: Set<String>, color: Int) { val l = loaded?.library ?: return; commit(l.copy(notes = l.notes.map { if (it.id in ids) it.copy(color = color) else it })) }
+    fun archiveMany(ids: Set<String>) {
+        val l = loaded?.library ?: return
+        commit(l.copy(notes = l.notes.filter { it.id !in ids }, archive = l.archive + l.notes.filter { it.id in ids }))
+    }
+    fun deleteMany(ids: Set<String>) {
+        val l = loaded?.library ?: return
+        val gone = l.notes.filter { it.id in ids }
+        gone.forEach { TripAlerts.cancel(ctx, it.id); Reminders.cancel(ctx, it.id) }
+        val now = System.currentTimeMillis()
+        commit(l.copy(notes = l.notes.filter { it.id !in ids }, trash = l.trash + gone.map { it.copy(trashedAt = now) }))
     }
 
     /** Puts a note away without deleting it. */

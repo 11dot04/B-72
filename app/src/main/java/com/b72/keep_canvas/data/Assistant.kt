@@ -273,13 +273,13 @@ Note:
     private const val IDEAS = """Someone saved a photo to their notes. Work out what it is, then give up to 3 helpful things. Reply with ONLY a JSON array, nothing else.
 Each item: {"t": a title of 3 to 6 words, "d": the actual answer or tip in one or two plain sentences (max 160 characters), "q": a web search phrase, or "" when you can answer it yourself}.
 Answer things yourself whenever you can: how to care for it, how to cook it, what goes with it, what it is, styling or pairing ideas, a useful fact. Only give a "q" for what needs the web, such as where to buy it or what it costs, and then use the exact name the person gave it.
-The person's own words (title, text on the photo) are the truth. The photo labels are guesses from a small model and are often wrong; if they clash with the words, ignore them. If you are not sure what it is, reply [].
+The person's own words (title, what the note says, its tags, text on the photo) are the truth, and a title can be a nickname or a pun, so read it in the light of the rest: a note tagged mountaineering that is called "The Ultras" is about peaks, not races. The photo labels are guesses from a small model and are often wrong; if they clash with the words, ignore them. If you are not sure what it is, reply [].
 Never say anything about a person's body, face, health, age or identity.
 """
 
     /** Ideas for a photo from the person's words and what the labeller saw. Titles, answers and search phrases only. */
-    fun ideas(session: Session, labels: List<String>, noteTitle: String, ocr: String): List<Triple<String, String, String>> {
-        val prompt = IDEAS + "Title: ${noteTitle.take(80).ifBlank { "(none)" }}\nText on the photo: ${ocr.take(300).ifBlank { "(none)" }}\nLabels: ${labels.take(6).joinToString(", ")}\n"
+    fun ideas(session: Session, labels: List<String>, noteTitle: String, ocr: String, noteText: String = "", tags: List<String> = emptyList()): List<Triple<String, String, String>> {
+        val prompt = IDEAS + "Title: ${noteTitle.take(80).ifBlank { "(none)" }}\nWhat the note says: ${noteText.take(500).ifBlank { "(nothing)" }}\nTags: ${tags.take(6).joinToString(", ").ifBlank { "(none)" }}\nText on the photo: ${ocr.take(300).ifBlank { "(none)" }}\nLabels: ${labels.take(6).joinToString(", ")}\n"
         val reply = session.ask(prompt) ?: return emptyList()
         val a = reply.indexOf('['); val z = reply.lastIndexOf(']')
         if (a < 0 || z <= a) return emptyList()

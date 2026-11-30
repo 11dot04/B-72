@@ -33,10 +33,30 @@ object Reminders {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    /** Inexact on purpose (it needs no special permission and can be a few minutes late). */
+    /** Exact alarms need the "Alarms & reminders" permission from Android 12; without it the reminder is still set, a few minutes loose. */
+    fun canBeExact(ctx: Context) = android.os.Build.VERSION.SDK_INT < 31 || ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
     fun schedule(ctx: Context, noteId: String, title: String, at: Long) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(ctx, noteId, title)) }
+        val pi = alarm(ctx, noteId, title)
+        runCatching {
+            if (canBeExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    /** Once, the first time a reminder is set without the permission: opens the system page where it is switched on. */
+    fun askExactOnce(ctx: Context) {
+        if (canBeExact(ctx)) return
+        val sp = ctx.getSharedPreferences("b72", Context.MODE_PRIVATE)
+        if (sp.getBoolean("askedExact", false)) return
+        sp.edit().putBoolean("askedExact", true).apply()
+        android.widget.Toast.makeText(ctx, "Allow alarms & reminders so this one arrives on the minute", android.widget.Toast.LENGTH_LONG).show()
+        runCatching {
+            ctx.startActivity(
+                Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
     }
 
     fun cancel(ctx: Context, noteId: String) {
@@ -53,7 +73,7 @@ object Reminders {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(com.b72.keep_canvas.R.drawable.ic_tile)
             .setContentTitle(title.ifBlank { "A note you wanted to revisit" })
             .setContentText("Reminder from B-72")
             .setContentIntent(open)

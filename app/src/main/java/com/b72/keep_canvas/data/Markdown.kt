@@ -93,7 +93,7 @@ object Markdown {
                 t.startsWith("> ") || t == ">" -> { val s = words(t.removePrefix(">").trim()); span(s, out.length, "pq"); endLine(); blank = false }
                 Regex("^[-*+] +\\[[ xX]\\] +").containsMatchIn(t) -> {
                     val m = Regex("^[-*+] +\\[([ xX])\\] +(.*)$").find(t)!!
-                    tasks += (if (m.groupValues[1] != " ") "x " else "") + (if (level > 0) "\t" else "") + m.groupValues[2].trim()
+                    val tx = m.groupValues[2].trim(); tasks += if (m.groupValues[1] != " ") "x " + (if (level > 0) "\t" else "") + tx else if (level > 0) "\t" + tx else escItem(tx)
                 }
                 Regex("^[-*+] +").containsMatchIn(t) -> { val s = out.length; out.append("• "); words(t.replace(Regex("^[-*+] +"), "")); nest(s); endLine(); blank = false }
                 Regex("^\\d{1,3}[.)] +").containsMatchIn(t) -> {

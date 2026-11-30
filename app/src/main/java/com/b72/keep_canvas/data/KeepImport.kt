@@ -58,7 +58,7 @@ object KeepImport {
             if (title.isNotEmpty()) blocks.add(newBlock(Kind.Bare, "t$id", title = title))
             blocks.add(newBlock(Kind.Checklist, "in_$id", title = "List", items = list.map { r ->
                 val t = str(r, "text").trim()
-                if ((r["isChecked"] as? JsonPrimitive)?.booleanOrNull == true) "x $t" else t
+                if ((r["isChecked"] as? JsonPrimitive)?.booleanOrNull == true) "x $t" else escItem(t)
             }.filter { it.isNotBlank() && it != "x " }))
         } else if (title.isNotEmpty() || text.isNotEmpty()) {
             blocks.add(newBlock(Kind.Text, "in_$id", title = title, body = text))
