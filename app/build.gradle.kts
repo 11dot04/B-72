@@ -25,7 +25,17 @@ android {
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${System.getenv("SPOTIFY_CLIENT_ID") ?: ""}\"")
     }
 
+    // A private release key, when one is supplied (RELEASE_KEYSTORE_FILE and friends, as environment variables or gradle properties).
+    // Without it the release is signed with the sideload key below, exactly as before, so existing installs keep updating.
+    fun secret(k: String): String? = System.getenv(k) ?: (project.findProperty(k) as String?)
+    val releaseKeystore = secret("RELEASE_KEYSTORE_FILE")
     signingConfigs {
+        if (releaseKeystore != null) create("release") {
+            storeFile = file(releaseKeystore)
+            storePassword = secret("RELEASE_KEYSTORE_PASSWORD")
+            keyAlias = secret("RELEASE_KEY_ALIAS")
+            keyPassword = secret("RELEASE_KEY_PASSWORD")
+        }
         getByName("debug") {
             storeFile = file("../keystore/b72.jks")
             storePassword = "b72-sideload"
@@ -39,7 +49,7 @@ android {
         // Signed with the same key as the debug build, so a release installs over it and keeps its data.
         // Shrinking is off unless asked for (-Pminify): the assistant and the sentence encoder use native code and reflection.
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = project.hasProperty("minify")
             isShrinkResources = project.hasProperty("minify")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -92,4 +102,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     // Drive backup: the sign-in/consent screen for the app-data scope
     implementation("com.google.android.gms:play-services-auth:21.3.0")
+    testImplementation("junit:junit:4.13.2")
 }
