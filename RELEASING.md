@@ -43,3 +43,12 @@ Release and debug builds share one key (`keystore/b72.jks`), so people who tried
 - [ ] `CHANGELOG.md` has a section for this version
 - [ ] Installed and opened on a phone, on top of the previous release
 - [ ] Notes, canvases and artifacts from the previous release are still there
+
+
+## A private release key
+
+The release build uses a private key whenever these are set (as environment variables or gradle properties), and falls back to the sideload key otherwise:
+
+`RELEASE_KEYSTORE_FILE`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`
+
+In the release workflow, add the repository secrets `RELEASE_KEYSTORE_B64` (the keystore, base64-encoded: `base64 -w0 my.jks`), `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS` and `RELEASE_KEY_PASSWORD`. The workflow decodes the keystore for the build and nothing else changes. Remember that changing keys means people must uninstall once.

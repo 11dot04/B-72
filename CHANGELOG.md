@@ -2,6 +2,24 @@
 
 The newest version is on top. The release workflow uses the section for the tag being released as the release notes.
 
+## Unreleased
+
+**Safer**
+- One repository for the whole process, so a rotation, theme change or lock can no longer cancel a save or drop what is in memory; saves are written in the order they were made, fsynced, and swapped in atomically.
+- The app lock now holds after the system restarts the app, and unlocking returns you to the note you were in.
+- Backups carry everything: archive, trash, stickers and canvas placements as well as the notes. Restoring merges all of it.
+- Android's cloud backup no longer copies notes, photos, the assistant key or Spotify tokens.
+- Reminders arrive on the minute when Alarms & reminders is allowed (asked once), and have a proper notification icon.
+- A checklist item that begins with "x " no longer reads as ticked.
+- Release builds can use a private signing key (see RELEASING.md).
+
+**Nicer**
+- Choose a colour for any note; select several notes with a long press to star, colour, archive or trash them together; drag a tile to arrange your own order ("My order" in Sort).
+- Appearance settings: System, Light or Dark, and a switch for wallpaper colours.
+- A canvas is now one palette: its dominant hue, as tonal containers, instead of a colour per photo.
+- The Library tab row scrolls and keeps the chosen shelf in view; fixed the clipped "Links" tab.
+- Ideas now read the note's own words and tags, and appear below them; previews show `[[links]]` as titles; one count of notes; settings title clear of the back button; dark launch no longer flashes white.
+
 ## 1.0.0
 
 The first public release.

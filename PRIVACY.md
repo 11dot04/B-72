@@ -39,3 +39,6 @@ Backups are yours: they go to your own Drive and can be switched off. The option
 ## Removing your data
 
 Uninstalling the app removes every file it made. Backups on Drive stay until you delete them there.
+
+
+Android's own cloud backup is switched off for the app's data (notes, photos and keys). Move to a new phone with the encrypted backup in Settings (on Android 12 and later, Android's direct phone-to-phone transfer also carries them).

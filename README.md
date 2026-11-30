@@ -8,6 +8,8 @@ It is a native Android app written with Jetpack Compose, designed around Materia
 
 <!-- Screenshots: add docs/screens/home.png, docs/screens/note.png, docs/screens/canvas.png and show them here. -->
 
+Building from a clean clone: run `./scripts/fetch-assets.sh` first (fonts and model), then see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Install
 
 1. Open the [Releases](../../releases) page and download the latest `B-72-v….apk`.
@@ -98,11 +100,11 @@ Without them the rest of the app works as usual.
 
 ### Signing
 
-Debug and release builds use the same sideload key in `keystore/`, so a release installs over a debug build and keeps its data. To publish somewhere that needs your own key, replace the `signingConfigs` block in `app/build.gradle.kts` and read [docs/RELEASING.md](docs/RELEASING.md).
+Debug and release builds use the same sideload key in `keystore/`, so a release installs over a debug build and keeps its data. To publish somewhere that needs your own key, replace the `signingConfigs` block in `app/build.gradle.kts` and read [RELEASING.md](RELEASING.md).
 
 ## Contributing and releases
 
-Pushing a tag that starts with `v` builds the APK and attaches it to a GitHub release; the steps are in [docs/RELEASING.md](docs/RELEASING.md). What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+Pushing a tag that starts with `v` builds the APK and attaches it to a GitHub release; the steps are in [RELEASING.md](RELEASING.md). What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
