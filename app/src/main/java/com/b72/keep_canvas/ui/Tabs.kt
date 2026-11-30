@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,13 +65,20 @@ fun FitTabs(labels: List<String>, counts: List<String?>, selected: Int, onSelect
             if (!found) { size = 13f; other = 25f }
             size to other
         }
+        // if the real fonts measure wider than planned the row scrolls instead of squeezing the last tab, and the chosen tab is kept in view
+        val scroll = androidx.compose.foundation.rememberScrollState()
+        val spots = remember { androidx.compose.runtime.mutableStateMapOf<Int, Pair<Int, Int>>() }
+        androidx.compose.runtime.LaunchedEffect(selected, spots[selected], avail) {
+            val (x, w) = spots[selected] ?: return@LaunchedEffect
+            scroll.animateScrollTo((x + w / 2 - avail.toInt() / 2).coerceIn(0, scroll.maxValue))
+        }
         // the first label stays on the screen margin; its pill reaches out past it
-        Row(Modifier.fillMaxWidth().offset(x = (-12).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.requiredWidth(with(d) { avail.toDp() } + 12.dp).offset(x = (-6).dp).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             labels.forEachIndexed { i, l ->
                 // the chosen tab sits in a tonal pill, so it reads as chosen without relying on weight alone
                 val pill by androidx.compose.animation.animateColorAsState(if (i == selected) cs.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent, label = "pill")
                 Row(
-                    Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(pill).clickable(onClickLabel = l) { onSelect(i) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    Modifier.onPlaced { spots[i] = it.positionInParent().x.toInt() to it.size.width }.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(pill).clickable(onClickLabel = l) { onSelect(i) }.padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
                     val wd by animateFloatAsState(if (i == selected) 100f else plan.second, spring(.9f, 300f), label = "wdth")

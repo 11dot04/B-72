@@ -146,17 +146,31 @@ private fun harmonised(c: Color, hue: Float): Color {
 
 private fun hueGap(a: Float, b: Float): Float { val d = kotlin.math.abs(((a - b) % 360f + 360f) % 360f); return min(d, 360f - d) }
 
-/** Card colours for one canvas: the hues of its photos first, then spread-out hues so even one photo gives a lively board. */
-private fun swatchesFor(hues: List<Float>): List<Pair<Color, Color>> {
-    val all = ArrayList<Float>()
-    for (h in hues) if (all.none { hueGap(it, h) < 28f }) all.add(h)
-    for (d in listOf(150f, 40f, 210f, 90f, 300f, 330f)) {
-        if (all.size >= 7) break
-        val h = hues[0] + d
-        if (all.none { hueGap(it, h) < 35f }) all.add(h)
-    }
-    return all.mapIndexed { i, h -> swatchOf(h, i % 3 == 1) }
+/**
+ * The hue most of a canvas's photos agree on (within 35 degrees of each other), averaged around the colour wheel.
+ * One hue, so the whole board is one palette instead of one colour per photo.
+ */
+private fun dominantHue(hues: List<Float>): Float {
+    if (hues.size < 2) return hues[0]
+    var best = hues[0]; var bestN = 0
+    for (h in hues) { val n = hues.count { hueGap(it, h) <= 35f }; if (n > bestN) { bestN = n; best = h } }
+    val near = hues.filter { hueGap(it, best) <= 35f }
+    val x = near.sumOf { Math.cos(Math.toRadians(it.toDouble())) }
+    val y = near.sumOf { Math.sin(Math.toRadians(it.toDouble())) }
+    return ((Math.toDegrees(Math.atan2(y, x)) + 360.0) % 360.0).toFloat()
 }
+
+/**
+ * Card colours for one canvas: the tonal containers of its one palette (primary, secondary, tertiary, and a light surface tone),
+ * the way Material 3 builds a whole scheme from a single colour, so the cards belong together and to the ground behind them.
+ */
+private fun swatchesFor(h: Float, dark: Boolean): List<Pair<Color, Color>> = if (dark) listOf(
+    hsl(h, .55f, .36f) to hsl(h, .7f, .93f), hsl(h + 25f, .5f, .32f) to hsl(h + 25f, .6f, .93f),
+    hsl(h + 60f, .52f, .33f) to hsl(h + 60f, .6f, .93f), hsl(h, .34f, .27f) to hsl(h, .4f, .92f),
+) else listOf(
+    hsl(h, .6f, .72f) to hsl(h, .5f, .12f), hsl(h + 25f, .55f, .8f) to hsl(h + 25f, .5f, .12f),
+    hsl(h + 60f, .6f, .8f) to hsl(h + 60f, .5f, .12f), hsl(h, .55f, .92f) to hsl(h, .5f, .12f),
+)
 
 /** The canvas takes its colour from its photos: a pastel wash in light mode, a deep tint of the same hue in dark mode. Cards stay bright either way. */
 private fun tonesFor(hue: Float, dark: Boolean, error: Color, sw: List<Pair<Color, Color>>, blockHue: Map<String, Float>) = if (dark) Tones(
@@ -189,7 +203,7 @@ suspend fun hueOfPhoto(path: String): Float? {
     return null
 }
 
-/** The canvas takes its colours from the photos on it, and each card from the photo of its own note. */
+/** The canvas takes one palette from the photos on it, and every card is a tone of it. */
 @Composable
 private fun rememberTones(paths: List<String>, blockPhoto: Map<String, String>): Tones {
     val err = MaterialTheme.colorScheme.error
@@ -200,14 +214,9 @@ private fun rememberTones(paths: List<String>, blockPhoto: Map<String, String>):
             hueOfPhoto(p)?.let { found.add(it); value = found.toList() }
         }
     }
-    val byPhoto by produceState<Map<String, Float>>(emptyMap(), blockPhoto) {
-        val out = HashMap<String, Float>()
-        for (p in blockPhoto.values.distinct()) hueOfPhoto(p)?.let { out[p] = it }
-        value = out
-    }
-    val blockHue = remember(byPhoto, blockPhoto) { blockPhoto.mapNotNull { (id, p) -> byPhoto[p]?.let { id to it } }.toMap() }
-    val dark = isSystemInDarkTheme()
-    return remember(hues, err, blockHue, dark) { tonesFor(hues[0], dark, harmonised(err, hues[0]), swatchesFor(hues), blockHue) }
+    val dark = isAppDark()
+    // one hue for the whole board: each card takes a tone of it, never a colour of its own photo
+    return remember(hues, err, dark) { val h = dominantHue(hues); tonesFor(h, dark, harmonised(err, h), swatchesFor(h, dark), emptyMap()) }
 }
 
 /** Dark system-bar icons while a bright pastel screen is up, put back when it leaves. */
@@ -245,7 +254,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
         listOf(t.primary, t.error, t.swatches.getOrNull(1)?.first ?: t.pc, t.onBg, t.swatches.getOrNull(2)?.first ?: t.tc)
     }
     val density = LocalDensity.current
-    LightStatusBar(!isSystemInDarkTheme())
+    LightStatusBar(!isAppDark())
     val tm = rememberTextMeasurer()
     var retidy by remember { mutableIntStateOf(0) }
     var cards by remember { mutableStateOf<List<Card>>(emptyList()) }
@@ -257,7 +266,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
     var gridPref by UiPrefs.boardGrid
     val grid = gridPref == 1
     var textEdit by remember { mutableStateOf<Pair<String?, String>?>(null) }
-    val isDark = isSystemInDarkTheme()
+    val isDark = isAppDark()
     var finger by remember { mutableStateOf<Offset?>(null) }
     val placed = remember(tag) { PlacedState(repo, tag) }
     LaunchedEffect(loaded != null) { placed.seed() }

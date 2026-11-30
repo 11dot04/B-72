@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -544,11 +545,56 @@ fun BrainstormSheet(note: Note, all: List<Note>, onDismiss: () -> Unit, onInsert
 
 /** The title styles as a list you can read before choosing. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+/** Just the colours: for a whole selection of notes at once. */
 @Composable
-fun LayoutSheet(current: String, onClose: () -> Unit, onPick: (String) -> Unit) {
+fun SwatchSheet(current: Int, onClose: () -> Unit, onPick: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val dark = isAppDark()
+    androidx.compose.material3.ModalBottomSheet(onClose) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Text("Colour", style = flexStyle(26.sp, wght = 720, rond = 40f), modifier = Modifier.padding(bottom = 12.dp))
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (i in 0..NOTE_SWATCHES.size) {
+                    val p = swatchPalette(i, dark)
+                    Box(
+                        Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(p?.bg ?: cs.primaryContainer)
+                            .border(1.dp, cs.outlineVariant, androidx.compose.foundation.shape.CircleShape)
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (i == 0) "Automatic colour" else "Colour $i") { onPick(i) },
+                        contentAlignment = Alignment.Center,
+                    ) { if (i == 0) Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = cs.onPrimaryContainer.copy(alpha = .8f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LayoutSheet(current: String, onClose: () -> Unit, color: Int = 0, onColor: ((Int) -> Unit)? = null, onPick: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val dark = isAppDark()
     androidx.compose.material3.ModalBottomSheet(onClose) {
         Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            if (onColor != null) {
+                Text("Colour", style = flexStyle(26.sp, wght = 720, rond = 40f), modifier = Modifier.padding(bottom = 10.dp))
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 22.dp),
+                ) {
+                    // 0 is automatic: the cover photo's colour, else the one the system gives
+                    for (i in 0..NOTE_SWATCHES.size) {
+                        val p = swatchPalette(i, dark)
+                        val on = color == i
+                        Box(
+                            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(p?.bg ?: cs.primaryContainer)
+                                .border(if (on) 3.dp else 1.dp, if (on) (p?.primary ?: cs.primary) else cs.outlineVariant, androidx.compose.foundation.shape.CircleShape)
+                                .clickable(role = androidx.compose.ui.semantics.Role.RadioButton, onClickLabel = if (i == 0) "Automatic colour" else "Colour $i") { onColor(i) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (on) Icon(Icons.Rounded.Check, null, Modifier.size(22.dp), tint = p?.fg ?: cs.onPrimaryContainer)
+                            else if (i == 0) Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = cs.onPrimaryContainer.copy(alpha = .8f))
+                        }
+                    }
+                }
+            }
             Text("Title style", style = flexStyle(26.sp, wght = 720, rond = 40f), modifier = Modifier.padding(bottom = 10.dp))
             for (l in LAYOUTS) Row(
                 Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(20.dp))

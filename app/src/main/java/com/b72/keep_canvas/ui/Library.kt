@@ -222,7 +222,7 @@ private suspend fun spineLook(path: String): SpineLook? {
 private fun BookItem(b: Block, p: Float, h: androidx.compose.ui.unit.Dp, no: Int, thick: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val hue by androidx.compose.runtime.produceState(seedOf(b.id) % 360f, b.path) { b.path?.let { pa -> hueOfPhoto(pa)?.let { value = it } } }
     val look by androidx.compose.runtime.produceState<SpineLook?>(null, b.path) { value = b.path?.let { spineLook(it) } }
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = isAppDark()
     val fallback = androidx.compose.ui.graphics.Color.hsl(((hue % 360f) + 360f) % 360f, .5f, if (dark) .22f else .3f)
     val fallbackInk = androidx.compose.ui.graphics.Color.hsl(((hue % 360f) + 360f) % 360f, .6f, .93f)
     val spine = look?.bg ?: fallback

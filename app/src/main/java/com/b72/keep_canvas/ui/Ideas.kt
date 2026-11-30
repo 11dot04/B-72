@@ -96,6 +96,6 @@ fun IdeasStrip(ideas: List<Idea>, fg: Color, onAdd: (Idea) -> Unit, onDismiss: (
                 }
             }
         }
-        Text("Worked out on your phone. Nothing is searched until you tap Open.", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = .5f), modifier = Modifier.padding(top = 8.dp))
+        Text(if (ideas.any { it.url.isNotBlank() }) "Worked out on your phone. Nothing is searched until you tap Open." else "Worked out on your phone.", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = .5f), modifier = Modifier.padding(top = 8.dp))
     }
 }

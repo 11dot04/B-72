@@ -25,10 +25,21 @@ private fun tone(argb: Int, l: Float, sMax: Float): Color {
     return Color(ColorUtils.HSLToColor(hsl))
 }
 
+/** The colours a person can give a note. Each is toned exactly the way a photo's colour is, so chosen and photo-drawn pages feel like one family. Index 0 in the picker is "automatic". */
+val NOTE_SWATCHES: List<Int> = listOf(0xFFE8604C, 0xFFF29B38, 0xFFE3BE2B, 0xFF7DB84A, 0xFF2FA394, 0xFF3F8FD6, 0xFF6F6BE0, 0xFFA45BD3, 0xFFD9578F, 0xFF8C7A6B).map { it.toInt() }
+
+fun paletteFrom(s: Int, dark: Boolean) =
+    if (dark) NotePalette(tone(s, .16f, .5f), tone(s, .90f, .3f), tone(s, .72f, .7f))
+    else NotePalette(tone(s, .86f, .6f), tone(s, .12f, .4f), tone(s, .36f, .7f))
+
+/** The palette of a chosen swatch, or null for automatic. */
+fun swatchPalette(index: Int, dark: Boolean): NotePalette? = NOTE_SWATCHES.getOrNull(index - 1)?.let { paletteFrom(it, dark) }
+
 @Composable
 fun rememberNotePalette(note: Note): NotePalette {
     val cs = MaterialTheme.colorScheme
-    val dark = isSystemInDarkTheme()
+    val dark = isAppDark()
+    swatchPalette(note.color, dark)?.let { return it }   // a colour the person chose wins over the photo's
     val seed by produceState<Int?>(null, note.cover?.path) {
         val p = note.cover?.path ?: return@produceState
         val bmp = Images.load(p, 160) ?: return@produceState
@@ -38,6 +49,5 @@ fun rememberNotePalette(note: Note): NotePalette {
         }
     }
     val s = seed ?: return NotePalette(cs.primaryContainer, cs.onPrimaryContainer, cs.primary)
-    return if (dark) NotePalette(tone(s, .16f, .5f), tone(s, .90f, .3f), tone(s, .72f, .7f))
-    else NotePalette(tone(s, .86f, .6f), tone(s, .12f, .4f), tone(s, .36f, .7f))
+    return paletteFrom(s, dark)
 }

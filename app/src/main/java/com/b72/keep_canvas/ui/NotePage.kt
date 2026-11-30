@@ -160,7 +160,7 @@ fun NotePage(
     onOpenNote: (String) -> Unit = {}, related: List<Note> = emptyList(),
     onRemind: (Long) -> Unit = {}, allNotes: List<Note> = emptyList(), onAddTag: (String) -> Unit = {}, onRemoveTag: (String) -> Unit = {},
     onSmart: (Boolean) -> Unit = {}, onAppend: (String) -> Unit = {}, onInsert: (String, List<String>) -> Unit = { _, _ -> },
-    onStar: () -> Unit = {}, onTitle: (String) -> Unit = {}, onRich: (blockId: String, text: String, spans: String, indent: Boolean) -> Unit = { _, _, _, _ -> }, onLayout: (String) -> Unit = {}, repo: com.b72.keep_canvas.data.Repo? = null, addFirst: String? = null, onAddFirstDone: () -> Unit = {},
+    onStar: () -> Unit = {}, onColor: (Int) -> Unit = {}, onTitle: (String) -> Unit = {}, onRich: (blockId: String, text: String, spans: String, indent: Boolean) -> Unit = { _, _, _, _ -> }, onLayout: (String) -> Unit = {}, repo: com.b72.keep_canvas.data.Repo? = null, addFirst: String? = null, onAddFirstDone: () -> Unit = {},
     onItems: (blockId: String, items: List<String>) -> Unit = { _, _ -> }, autoFocus: Boolean = false,
 ) {
     val pal = rememberNotePalette(note)
@@ -414,10 +414,6 @@ fun NotePage(
                 }
             }
             item(key = "ai") { AiStrip(note, pal.fg, pal.primary, onAddTag, Modifier.padding(bottom = 18.dp), onTitle = onTitle) }
-            if (repo != null) item(key = "ideas") {
-                val ideas = remember(note.blocks, note.tags) { note.ideas() }
-                IdeasStrip(ideas, pal.fg, { repo.addIdea(note.id, it) }, { repo.dismissIdea(note.id, it) }, Modifier.padding(bottom = 18.dp))
-            }
             for (b in note.blocks) {
                 if (b.kind == Kind.Audio) item(key = "au-${b.id}") { AudioPlayer(b, pal, { repo?.removeBlock(note.id, b.id) }, Modifier.padding(bottom = 14.dp)) }
                 else if (b.kind in com.b72.keep_canvas.data.RECORD_KINDS) item { RecSection(b, title, pal, w, onLyric = repo?.let { r -> { t: String -> r.setData(note.id, b.id, "lyric", kotlinx.serialization.json.JsonPrimitive(t)) } }, onData = repo?.let { r -> { k: String, v: kotlinx.serialization.json.JsonElement -> r.setData(note.id, b.id, k, v) } }, onCover = repo?.let { r -> { p: String -> r.setCover(note.id, b.id, p) } }, hero = recipeHero?.id == b.id) }
@@ -429,6 +425,11 @@ fun NotePage(
             if (!embed) item(key = "bodies") { Column { bodies(false) } }
             for (b in note.blocks) if (b.kind == Kind.Checklist) item(key = "l-${b.id}") {
                 InlineChecklist(b.checkItems, pal, focus = isDraft && b.checkItems.all { it.isBlank() }, seed = note.id.hashCode()) { onItems(b.id, it) }
+            }
+            // after the person's own words, never before them
+            if (repo != null) item(key = "ideas") {
+                val ideas = remember(note.blocks, note.tags) { note.ideas() }
+                IdeasStrip(ideas, pal.fg, { repo.addIdea(note.id, it) }, { repo.dismissIdea(note.id, it) }, Modifier.padding(top = 14.dp, bottom = 4.dp))
             }
             item(key = "tags") {
                 TagEditor(
@@ -487,7 +488,7 @@ fun NotePage(
         }
         var details by remember { mutableStateOf(false) }
         var styling by remember { mutableStateOf(false) }
-        if (styling) LayoutSheet(note.layout, { styling = false }) { onLayout(it) }
+        if (styling) LayoutSheet(note.layout, { styling = false }, note.color, onColor = onColor) { onLayout(it) }
         var brainstorm by remember { mutableStateOf(false) }
         var setupAi by remember { mutableStateOf(false) }
         val smartOn = note.blocks.any { it.kind == Kind.Poster }

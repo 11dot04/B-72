@@ -182,7 +182,7 @@ fun RecSection(b: Block, noteTitle: String, pal: NotePalette, w: Dp, modifier: M
                 // after an early Material music-card concept: a colour block from the cover, its picture in two tones, a huge condensed title, small mono labels
                 val hue by androidx.compose.runtime.produceState(seedOf(b.id) % 360f, b.path) { b.path?.let { pa -> hueOfPhoto(pa)?.let { value = it } } }
                 val h0 = ((hue % 360f) + 360f) % 360f
-                val dark = androidx.compose.foundation.isSystemInDarkTheme()
+                val dark = isAppDark()
                 val block = androidx.compose.ui.graphics.Color.hsl(h0, if (dark) .4f else .45f, if (dark) .22f else .78f)
                 val ink = androidx.compose.ui.graphics.Color.hsl(h0, .5f, if (dark) .92f else .1f)
                 val deep = androidx.compose.ui.graphics.Color.hsl(h0, .6f, if (dark) .12f else .2f)
@@ -309,7 +309,7 @@ private fun FilmTicket(b: Block, showTitle: Boolean, meta: List<String>, by: Str
     fun v(k: String) = b.field(k)
     val hue by androidx.compose.runtime.produceState(seedOf(b.id) % 360f, b.path) { b.path?.let { pa -> hueOfPhoto(pa)?.let { value = it } } }
     val h0 = ((hue % 360f) + 360f) % 360f
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = isAppDark()
     val block = androidx.compose.ui.graphics.Color.hsl(h0, if (dark) .45f else .55f, if (dark) .26f else .76f)
     val ink = androidx.compose.ui.graphics.Color.hsl(h0, .5f, if (dark) .94f else .1f)
     val mono = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = .8.sp)

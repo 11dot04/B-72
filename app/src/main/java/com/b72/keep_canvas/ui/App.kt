@@ -58,7 +58,7 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     val ctx = LocalContext.current
     UiPrefs.init(ctx); Rf.init(ctx); CodeFace.init(ctx); TitleFaces.init(ctx)
     val scope = rememberCoroutineScope()
-    val repo = remember { Repo(ctx.applicationContext, scope) }
+    val repo = remember { Repo.get(ctx) }
     LaunchedEffect(Unit) { com.b72.keep_canvas.data.Assistant.refresh(ctx.applicationContext); repo.init() }
     val loaded = repo.loaded
     // photos that have not been read yet are read once, in the background, so search can find their text
@@ -189,9 +189,10 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                     onAddTag = { t -> repo.upsert(note.copy(tags = (note.tags + t).distinct())) },
                     onRemoveTag = { t -> repo.upsert(note.copy(tags = note.tags - t)) },
                     onOpenNote = { open = it },
+                    onColor = { c -> repo.upsert(note.copy(color = c)) },
                     onRemind = { at ->
                         repo.upsert(note.copy(remind = at))
-                        if (at > 0) com.b72.keep_canvas.data.Reminders.schedule(ctx.applicationContext, note.id, note.title, at)
+                        if (at > 0) { com.b72.keep_canvas.data.Reminders.schedule(ctx.applicationContext, note.id, note.title, at); com.b72.keep_canvas.data.Reminders.askExactOnce(ctx) }
                         else com.b72.keep_canvas.data.Reminders.cancel(ctx.applicationContext, note.id)
                     },
                 )

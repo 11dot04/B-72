@@ -10,6 +10,16 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
 import androidx.compose.ui.graphics.blur.BlurStop
 import androidx.compose.material.icons.rounded.ArrowOutward
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyRow
@@ -206,8 +216,60 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
       1 -> l + extra
       2 -> l.sortedByDescending { it.edited } + extra
       3 -> l.sortedBy { it.title.ifBlank { it.snippet() }.lowercase() } + extra
+      // the person's own order; notes that are newer than it was made come first
+      4 -> { val at = loaded?.library?.order.orEmpty().withIndex().associate { it.value to it.index }; l.asReversed().sortedBy { at[it.id] ?: -1 } + extra }
       else -> l.asReversed() + extra
     }
+  }
+  // ---- selection and rearranging: press and hold a tile to pick it, keep holding and move to put it somewhere else
+  var picked by remember { mutableStateOf(setOf<String>()) }
+  val selecting = picked.isNotEmpty()
+  androidx.compose.runtime.LaunchedEffect(loaded?.library) {
+    val have = loaded?.library?.notes.orEmpty().map { it.id }.toSet()
+    if (picked.any { it !in have }) picked = picked.filter { it in have }.toSet()
+  }
+  BackHandler(selecting) { picked = emptySet() }
+  var colouring by remember { mutableStateOf(false) }
+  if (colouring) SwatchSheet(0, { colouring = false }) { c -> repo.colorMany(picked, c); colouring = false; picked = emptySet() }
+  val shownNow by androidx.compose.runtime.rememberUpdatedState(shown)
+  val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+  var dragId by remember { mutableStateOf<String?>(null) }
+  var dragDelta by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+  var dragStart by remember { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
+  var reordered by remember { mutableStateOf(false) }
+  var live by remember { mutableStateOf<List<String>?>(null) }
+  val display = remember(shown, live) { val ids = live; if (ids == null) shown else { val by = shown.associateBy { it.id }; ids.mapNotNull { by[it] } } }
+  fun startDrag(id: String) {
+    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+    if (id !in picked) picked = picked + id
+    dragId = id; dragDelta = androidx.compose.ui.geometry.Offset.Zero; reordered = false; live = null
+    dragStart = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.offset ?: androidx.compose.ui.unit.IntOffset.Zero
+  }
+  fun dragBy(d: androidx.compose.ui.geometry.Offset, slop: Float) {
+    val id = dragId ?: return
+    dragDelta += d
+    if (q.isNotBlank()) return   // a list of search results has no order of its own to change
+    if (!reordered) {
+      if (dragDelta.getDistance() < slop * 2.5f) return   // a held finger that merely wobbles only selects
+      reordered = true
+      live = shownNow.map { it.id }
+      if (sort != 4) sort = 4   // moving a tile by hand means the order is now the person's own
+    }
+    val ids = live ?: return
+    val infos = grid.layoutInfo.visibleItemsInfo
+    val me = infos.firstOrNull { it.key == id } ?: return
+    val cx = dragStart.x + me.size.width / 2f + dragDelta.x
+    val cy = dragStart.y + me.size.height / 2f + dragDelta.y
+    val over = infos.firstOrNull { it.key != id && it.key is String && cx >= it.offset.x && cx < it.offset.x + it.size.width && cy >= it.offset.y && cy < it.offset.y + it.size.height } ?: return
+    val from = ids.indexOf(id); val to = ids.indexOf(over.key as String)
+    if (from < 0 || to < 0 || from == to) return
+    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    live = ids.toMutableList().also { it.add(to, it.removeAt(from)) }
+  }
+  fun endDrag() {
+    val ids = live
+    if (reordered && ids != null) { val set = ids.toSet(); repo.setOrder(ids + repo.loaded?.library?.order.orEmpty().filter { it !in set }) }
+    dragId = null; dragDelta = androidx.compose.ui.geometry.Offset.Zero; live = null; reordered = false
   }
   val starred = remember(loaded?.library) { loaded?.library?.notes.orEmpty().filter { it.starred && !it.isLibrary }.asReversed() }
   val revisit = remember(loaded?.library) { pickRevisit(loaded?.library?.notes.orEmpty()) }
@@ -221,7 +283,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
   run {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val dens = androidx.compose.ui.platform.LocalDensity.current
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = isAppDark()
     val screenW = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toFloat()
     val ahead = remember(shown) { (loaded?.library?.notes.orEmpty().filter { it.starred } + shown).distinctBy { it.id }.filter { it.title.isNotEmpty() }.take(16) }
     androidx.compose.runtime.LaunchedEffect(ahead, screenW) {
@@ -372,7 +434,39 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
                 }, onSkip = { com.b72.keep_canvas.data.Follow.markHandled(appCtx, mt.eventId); dismissed = mt.eventId })
             } else if (revisit != null && q.isBlank()) item(span = StaggeredGridItemSpan.FullLine) { Revisit(revisit.first, revisit.second) { onOpen(revisit.first.id) } }
             if (loaded != null) {
-                items(shown, key = { it.id }) { n -> Box(Modifier.animateItem().opener(n.id)) { if (cols == 1) FeatureTile(n, shared, grow = !searching) { Opening.press(n.id); onOpen(n.id) } else Tile(n, shared, grow = !searching) { Opening.press(n.id); onOpen(n.id) } } }
+                items(display, key = { it.id }) { n ->
+                    val isPicked = n.id in picked
+                    val dragging = dragId == n.id
+                    Box(
+                        Modifier.then(if (dragging) Modifier.zIndex(1f) else Modifier.animateItem()).opener(n.id)
+                            .graphicsLayer {
+                                if (dragging) {
+                                    // the lifted tile follows the finger wherever the grid has moved it to
+                                    val cur = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == n.id }?.offset ?: dragStart
+                                    translationX = dragStart.x + dragDelta.x - cur.x
+                                    translationY = dragStart.y + dragDelta.y - cur.y
+                                    scaleX = 1.04f; scaleY = 1.04f; shadowElevation = 28f
+                                }
+                            }
+                            .pointerInput(n.id) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { startDrag(n.id) },
+                                    onDrag = { change, amount -> change.consume(); dragBy(amount, viewConfiguration.touchSlop) },
+                                    onDragEnd = { endDrag() }, onDragCancel = { endDrag() },
+                                )
+                            },
+                    ) {
+                        val go: () -> Unit = { if (selecting) { picked = if (isPicked) picked - n.id else picked + n.id } else { Opening.press(n.id); onOpen(n.id) } }
+                        if (cols == 1) FeatureTile(n, shared, grow = !searching, onClick = go) else Tile(n, shared, grow = !searching, onClick = go)
+                        if (isPicked) {
+                            val cs = MaterialTheme.colorScheme
+                            Box(Modifier.matchParentSize().clip(RoundedCornerShape(20.dp)).background(cs.primary.copy(alpha = .14f)).border(3.dp, cs.primary, RoundedCornerShape(20.dp)))
+                            Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(26.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = cs.onPrimary)
+                            }
+                        }
+                    }
+                }
                 if (shown.isEmpty() && q.isNotBlank()) item(span = StaggeredGridItemSpan.FullLine) {
                     Text("Nothing matches “$q”", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
                 }
@@ -383,18 +477,29 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
     // the pill is the container the search page grows out of; while the page is open the pill steps aside
     androidx.compose.animation.AnimatedVisibility(
         // the bar stays above a page that is closing, so it is never covered for a moment as the page settles
-        visible = !searching, modifier = Modifier.align(Alignment.TopCenter).then(if (searching) Modifier else Modifier.floating()),
+        visible = !searching && !selecting, modifier = Modifier.align(Alignment.TopCenter).then(if (searching) Modifier else Modifier.floating()),
         enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None,
     ) {
         KeepBar(
             q, { q = it }, cols == 1, { cols = if (cols == 1) 2 else 1 }, sort, { sort = it },
-            count = loaded?.library?.notes?.size ?: 0, loading = loaded == null,
+            count = loaded?.library?.notes?.count { !it.isLibrary } ?: 0, loading = loaded == null,
             menu = {
                 androidx.compose.material3.IconButton({ railOpen = !railOpen }) {
                     Box { Icon(Icons.Rounded.Menu, "Menu"); if (com.b72.keep_canvas.data.Profiles.all.size > 1) Box(Modifier.align(Alignment.BottomEnd).offset(x = 7.dp, y = 7.dp).size(18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).padding(3.dp)) { ProfileAvatar(com.b72.keep_canvas.data.Profiles.all.firstOrNull { it.id == repo.profileId } ?: com.b72.keep_canvas.data.Profiles.active, 12.dp, letter = false) } }
                 }
             },
             onSearch = { searching = true }, container = Modifier.container(SharedCtx(shared.st, this), "search", 28.dp),
+        )
+    }
+    androidx.compose.animation.AnimatedVisibility(visible = selecting && !searching, modifier = Modifier.align(Alignment.TopCenter)) {
+        val sel = remember(picked, loaded?.library) { loaded?.library?.notes.orEmpty().filter { it.id in picked } }
+        SelectionBar(
+            picked.size, sel.isNotEmpty() && sel.all { it.starred },
+            onClose = { picked = emptySet() },
+            onStar = { repo.starMany(picked, !(sel.isNotEmpty() && sel.all { it.starred })); picked = emptySet() },
+            onColor = { colouring = true },
+            onArchive = { val n = picked.size; repo.archiveMany(picked); picked = emptySet(); android.widget.Toast.makeText(appCtx, if (n == 1) "Archived" else "Archived $n notes", android.widget.Toast.LENGTH_SHORT).show() },
+            onDelete = { val n = picked.size; repo.deleteMany(picked); picked = emptySet(); android.widget.Toast.makeText(appCtx, if (n == 1) "Moved to trash" else "Moved $n notes to trash", android.widget.Toast.LENGTH_SHORT).show() },
         )
     }
     androidx.compose.animation.AnimatedVisibility(
@@ -409,7 +514,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .32f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { menu = false },
     )
-    FloatingActionButtonMenu(
+    if (!selecting) FloatingActionButtonMenu(
         modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp).floating(),
         expanded = menu,
         button = {
@@ -425,6 +530,23 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
     }
   }
   }
+}
+
+/** The bar that takes the search pill's place while notes are picked. */
+@Composable
+private fun SelectionBar(count: Int, allStarred: Boolean, onClose: () -> Unit, onStar: () -> Unit, onColor: () -> Unit, onArchive: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp).clip(RoundedCornerShape(50)).background(cs.secondaryContainer).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.IconButton(onClose) { Icon(Icons.Rounded.Close, "Clear selection", tint = cs.onSecondaryContainer) }
+        Text("$count selected", style = MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1)
+        androidx.compose.material3.IconButton(onStar) { Icon(if (allStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline, if (allStarred) "Remove stars" else "Star", tint = cs.onSecondaryContainer) }
+        androidx.compose.material3.IconButton(onColor) { Icon(Icons.Rounded.Palette, "Colour", tint = cs.onSecondaryContainer) }
+        androidx.compose.material3.IconButton(onArchive) { Icon(Icons.Rounded.Archive, "Archive", tint = cs.onSecondaryContainer) }
+        androidx.compose.material3.IconButton(onDelete) { Icon(Icons.Rounded.DeleteOutline, "Move to trash", tint = cs.onSecondaryContainer) }
+    }
 }
 
 private val ADD_ITEMS = listOf(
@@ -480,7 +602,8 @@ private fun FeatureTile(n: Note, shared: SharedCtx, grow: Boolean = true, onClic
     val tones = remember(cs) {
         listOf(cs.surfaceContainerHigh to cs.onSurface, cs.surfaceContainerHighest to cs.onSurface, cs.surfaceContainer to cs.onSurface)
     }
-    val (bg, fg) = tones[seedMod(n.id, tones.size)]
+    val chosen = swatchPalette(n.color, isAppDark())
+    val (bg, fg) = chosen?.let { it.bg to it.fg } ?: tones[seedMod(n.id, tones.size)]
     val ticks = rememberTicks()
     val path = n.cover?.path
     val img by produceState<ImageBitmap?>(path?.let { Images.peek(it, 900) }, n.id) { value = path?.let { Images.load(it, 900) } }
@@ -530,7 +653,8 @@ private fun Tile(n: Note, shared: SharedCtx, grow: Boolean = true, onClick: () -
     val tones = remember(cs) {
         listOf(cs.surfaceContainerHigh to cs.onSurface, cs.surfaceContainerHighest to cs.onSurface, cs.surfaceContainer to cs.onSurface)
     }
-    val (bg, fg) = tones[seedMod(n.id, tones.size)]
+    val chosen = swatchPalette(n.color, isAppDark())
+    val (bg, fg) = chosen?.let { it.bg to it.fg } ?: tones[seedMod(n.id, tones.size)]
     val src = remember { MutableInteractionSource() }
     val ticks = rememberTicks()
     val pressed by src.collectIsPressedAsState()
@@ -622,10 +746,10 @@ private fun Preview(n: Note, fg: Color) {
 
 /** The words a tile shows under its title: a quote, fact or link's own summary, else the first paragraph. */
 internal fun notePreview(n: Note): String =
-    n.blocks.firstOrNull { it.kind in setOf(Kind.Quote, Kind.Stat, Kind.Info, Kind.Poster, Kind.Link) }
+    (n.blocks.firstOrNull { it.kind in setOf(Kind.Quote, Kind.Stat, Kind.Info, Kind.Poster, Kind.Link) }
         ?.let { com.b72.keep_canvas.data.tplSummary(it.kind, it.title, it.body) }
         ?: n.blocks.firstOrNull { it.kind == Kind.Text && it.body.isNotBlank() }?.body
-        ?: ""
+        ?: "").replace(Regex("\\[\\[(.+?)\\]\\]"), "$1")   // a [[link]] reads as the title it points to
 
 
 /** A line of small monospaced capitals over a tile's title: its first tag and the day it was made. */
@@ -734,24 +858,28 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
     androidx.compose.material3.Surface(color = cs.surface, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = NavInset)) {
             Column(Modifier.padding(horizontal = 12.dp).padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cs.primaryContainer).statusBarsPadding().padding(horizontal = 20.dp, vertical = 20.dp)) {
+                Spacer(Modifier.height(40.dp))   // room for the back button, which floats over the top-left of this card
                 Text("B-72", style = flexStyle(40.sp, wght = 760, rond = 40f, lh = 1f), color = cs.onPrimaryContainer)
                 Text("Settings and your data. All of it stays on this phone unless you back it up.", style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer.copy(alpha = .8f), modifier = Modifier.padding(top = 6.dp))
             }
+            var saveShots by UiPrefs.saveShots
             Group("On this phone", listOf(
                 Entry("Assistant", Icons.Rounded.AutoAwesome) { assistant = true },
                 Entry("Connected apps", Icons.Rounded.Extension) { services = true },
                 Entry("Weekly digest", Icons.Rounded.Notifications, digestOn, keepOpen = true) { digestOn = !digestOn; com.b72.keep_canvas.data.Digest.setEnabled(ctx, digestOn); say(if (digestOn) "Sunday digest on" else "Sunday digest off") },
+                Entry("Keep artifact photos in the gallery", Icons.Rounded.PhotoLibrary, saveShots == 1, keepOpen = true) { saveShots = 1 - saveShots },
                 Entry("Clear unused photos", Icons.Rounded.CleaningServices) { scope.launch { val b = repo.cleanOrphans(); say(if (b > 0) "Freed ${"%.1f".format(b / 1_048_576.0)} MB" else "Nothing to clear") } },
             ))
-            var saveShots by UiPrefs.saveShots
             var fSans by UiPrefs.faceSans; var fRf by UiPrefs.faceRf; var fSerif by UiPrefs.faceSerif
             Group("Title typefaces (new layouts)", listOf(
                 Entry("Google Sans Flex", Icons.Rounded.Notes, fSans == 1, keepOpen = true) { fSans = 1 - fSans },
                 Entry("Roboto Flex", Icons.Rounded.Notes, fRf == 1, keepOpen = true) { fRf = 1 - fRf },
                 Entry("Instrument Serif", Icons.Rounded.Notes, fSerif == 1, keepOpen = true) { fSerif = 1 - fSerif },
             ))
-            Group("Look and feel", listOf(
-                Entry("Keep artifact photos in the gallery", Icons.Rounded.PhotoLibrary, saveShots == 1, keepOpen = true) { saveShots = 1 - saveShots },
+            var tmode by UiPrefs.themeMode; var dyn by UiPrefs.dynamic
+            Choice("Appearance", listOf("System" to Icons.Rounded.BrightnessAuto, "Light" to Icons.Rounded.LightMode, "Dark" to Icons.Rounded.DarkMode), tmode) { tmode = it }
+            if (android.os.Build.VERSION.SDK_INT >= 31) Group("Colour", listOf(
+                Entry("Match my wallpaper", Icons.Rounded.Palette, dyn == 1, keepOpen = true) { dyn = 1 - dyn },
             ))
             var duo by UiPrefs.duotone
             Choice("Photos on a note page", listOf("As taken" to Icons.Rounded.Image, "Duotone" to Icons.Rounded.Contrast), duo) { duo = it }
@@ -870,7 +998,7 @@ private fun KeepBar(
             Box {
                 androidx.compose.material3.IconButton({ sorting = true }) { Icon(Icons.Rounded.SwapVert, "Sort") }
                 GroupedMenu(sorting, { sorting = false }, listOf(MenuGroup("Sort by",
-                    listOf("Newest first", "Oldest first", "Recently edited", "A to Z").mapIndexed { i, t ->
+                    listOf("Newest first", "Oldest first", "Recently edited", "A to Z", "My order").mapIndexed { i, t ->
                         MenuEntry(t, { sorting = false; onSort(i) }, trailing = if (sort == i) Icons.Rounded.Check else null)
                     },
                 )))

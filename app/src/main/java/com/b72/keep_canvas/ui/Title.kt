@@ -370,7 +370,7 @@ fun titleLay(text: String, w: Float, seed: String, maxLines: Int, grade: Float, 
 fun rememberTitleLay(text: String, wPx: Float, seed: String, maxLines: Int = 3, style: String = ""): TitleLay {
     val m = rememberTextMeasurer()
     val d = LocalDensity.current
-    val grade = if (isSystemInDarkTheme()) -25f else 0f
+    val grade = if (isAppDark()) -25f else 0f
     return remember(text, wPx, seed, maxLines, grade, d.density, style) { titleLay(text, wPx, seed, maxLines, grade, m, d, style) }
 }
 
@@ -389,7 +389,7 @@ fun FitTitle(text: String, color: Color, seed: String, modifier: Modifier = Modi
     if (isScriptTitle(text, style)) { ScriptFit(text, color, seed, modifier, ornamentOf(style)); return }
     val m = rememberTextMeasurer()
     val dens = LocalDensity.current
-    val grade = if (isSystemInDarkTheme()) -25f else 0f
+    val grade = if (isAppDark()) -25f else 0f
     val screenW = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toFloat()
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val w = constraints.maxWidth.toFloat()

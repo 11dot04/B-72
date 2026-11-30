@@ -69,6 +69,10 @@ object UiPrefs {
     val insights = IntPref("insights", 0)
     /** 1 once the first-look tips on Home have been dismissed. */
     val tipsSeen = IntPref("tipsSeen", 0)
+    /** 0 follows the phone, 1 is always light, 2 always dark. */
+    val themeMode = IntPref("themeMode", 0)
+    /** 1 takes the colours from the wallpaper (Android 12 and up); 0 uses B-72's own. */
+    val dynamic = IntPref("dynamic", 1)
 
     /** The last few searches that led to a note, newest first. */
     var recents by androidx.compose.runtime.mutableStateOf(listOf<String>())
@@ -85,7 +89,7 @@ object UiPrefs {
         if (sp != null) return
         val p = ctx.applicationContext.getSharedPreferences("b72_ui", Context.MODE_PRIVATE)
         sp = p
-        listOf(tab, shelf, cube, hub, cols, sort, boardGrid, artifactTab, shotTab, titleMorph, saveShots, faceSans, faceRf, faceSerif, duotone, insights, tipsSeen).forEach { it.load(p) }
+        listOf(tab, shelf, cube, hub, cols, sort, boardGrid, artifactTab, shotTab, titleMorph, saveShots, faceSans, faceRf, faceSerif, duotone, insights, tipsSeen, themeMode, dynamic).forEach { it.load(p) }
         Insights.shown = insights.value == 1
         recents = p.getString("recents", "").orEmpty().split('\u001f').filter { it.isNotBlank() }
     }

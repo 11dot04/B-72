@@ -634,7 +634,7 @@ private fun KeptPane(kept: List<Shot>, infos: Map<Long, ShotInfo>, grow: SharedC
         ) {
             Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant)
             Box(Modifier.weight(1f).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                if (q.isEmpty()) Text("Search, or ask in your own words", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (q.isEmpty()) Text("Search, or ask a question", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 androidx.compose.foundation.text.BasicTextField(
                     q, { q = it; answer = null }, Modifier.fillMaxWidth(), singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),

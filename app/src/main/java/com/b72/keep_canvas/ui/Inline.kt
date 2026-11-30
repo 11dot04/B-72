@@ -276,8 +276,8 @@ fun InlineChecklist(items0: List<String>, pal: NotePalette, focus: Boolean, seed
         fun isDone(x: String) = x.startsWith("x ")
         fun bodyOf(x: String) = if (isDone(x)) x.substring(2) else x
         fun isSub(x: String) = bodyOf(x).startsWith("\t")
-        fun textOf(x: String) = bodyOf(x).removePrefix("\t")
-        fun mk(d: Boolean, sb: Boolean, t: String) = (if (d) "x " else "") + (if (sb) "\t" else "") + t
+        fun textOf(x: String) = com.b72.keep_canvas.data.unescItem(bodyOf(x).removePrefix("\t"))
+        fun mk(d: Boolean, sb: Boolean, t: String) = (if (d) "x " else "") + (if (sb) "\t" + t else if (d) t else com.b72.keep_canvas.data.escItem(t))
         // ticking a task ticks its subtasks; ticking the last open subtask ticks its task, and unticking one reopens it
         val ticks = rememberTicks()
         fun tick(i: Int) {

@@ -157,7 +157,7 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
             dismissButton = { androidx.compose.material3.TextButton({ renaming = null }) { Text("Cancel") } },
         )
     }
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = isAppDark()
     val cs = MaterialTheme.colorScheme
     LightStatusBar(!dark)
     val groups = remember(loaded?.library) {
