@@ -76,6 +76,8 @@ class Scale(val cw: Float, val d: Density, val tm: TextMeasurer) {
         if (text.isEmpty()) 0f else tm.measure(text, style = st, maxLines = maxLines, constraints = Constraints(maxWidth = max(1, wPx.toInt()))).size.height.toFloat()
 
     fun title(size: Float, c: Color = Color.Unspecified) = flexStyle(sp(u * size), wght = 650, lh = 1.1f).copy(color = c)
+    /** The title of a note or checklist card: a serif at a larger size, over the sans body, so a card has a voice and a hierarchy. */
+    fun cardTitle(c: Color = Color.Unspecified) = TextStyle(fontFamily = Serif, fontSize = sp(u * .066f), lineHeight = sp(u * .066f * 1.06f), color = c)
     fun body(c: Color = Color.Unspecified) = TextStyle(fontSize = sp(u * .034f), lineHeight = sp(u * .034f * 1.25f), color = c)
     fun serif(px: Float, c: Color, italic: Boolean = true, lh: Float = 1.28f) =
         TextStyle(fontFamily = Serif, fontSize = sp(px), lineHeight = sp(px * lh), fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, color = c)
@@ -156,7 +158,7 @@ fun lay(b: Block, wFrac: Float, s: Scale): Lay {
     val inner = wpx - 2 * o - 2 * pad
     val bare = b.kind == Kind.Bare
     val size = if (bare) .07f else .05f
-    val th = if (b.title.isBlank()) 0f else s.h(b.title, s.title(size), inner, if (bare) Int.MAX_VALUE else 6)
+    val th = if (b.title.isBlank()) 0f else s.h(b.title, if (bare) s.title(size) else s.cardTitle(), inner, if (bare) Int.MAX_VALUE else 6)
     val isList = b.kind == Kind.Checklist
     val items = if (isList) b.checkItems else emptyList()
     val hasBody = !bare && (if (isList) items.isNotEmpty() else b.body.isNotBlank())
@@ -241,7 +243,7 @@ private fun NoteFace(b: Block, l: Lay, s: Scale, t: Tones) {
     val fg = if (bare) t.onBg else sfg
     Box(Modifier.fillMaxSize().background(bg).padding(s.dp(u * .03f))) {
         Column(Modifier.fillMaxWidth().wrapContentHeight(align = Alignment.Top, unbounded = true)) {
-            if (b.title.isNotBlank()) Text(b.title, style = s.title(if (bare) .07f else .05f, fg), maxLines = if (bare) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis)
+            if (b.title.isNotBlank()) Text(b.title, style = if (bare) s.title(.07f, fg) else s.cardTitle(fg), maxLines = if (bare) Int.MAX_VALUE else 6, overflow = TextOverflow.Ellipsis)
             if (!bare) {
                 if (b.kind == Kind.Checklist) {
                     val items = b.checkItems
