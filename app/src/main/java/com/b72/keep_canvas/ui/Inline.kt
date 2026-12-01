@@ -1,5 +1,11 @@
 package com.b72.keep_canvas.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -278,6 +284,19 @@ fun InlineChecklist(items0: List<String>, pal: NotePalette, focus: Boolean, seed
         fun isSub(x: String) = bodyOf(x).startsWith("\t")
         fun textOf(x: String) = com.b72.keep_canvas.data.unescItem(bodyOf(x).removePrefix("\t"))
         fun mk(d: Boolean, sb: Boolean, t: String) = (if (d) "x " else "") + (if (sb) "\t" + t else if (d) t else com.b72.keep_canvas.data.escItem(t))
+        // a task and the subtasks under it move together: this is where its group ends (a lone subtask is a group of one)
+        fun groupEnd(i: Int): Int { var j = i + 1; if (isSub(items[i])) return j; while (j < items.size && isSub(items[j])) j++; return j }
+        fun groupStartOf(i: Int): Int { var p = i; while (p > 0 && isSub(items[p])) p--; return p }
+        // ticked tasks settle below the open ones, and the empty "List item" row stays last among the open ones
+        fun sink() {
+            if (UiPrefs.tickedSink.value != 1) return
+            val groups = ArrayList<List<String>>(); var i = 0
+            while (i < items.size) { val e = groupEnd(i); groups.add(items.subList(i, e).toList()); i = e }
+            val open = groups.filter { !isDone(it[0]) }
+            val blank = open.filter { it.size == 1 && textOf(it[0]).isBlank() }
+            val next = (open - blank.toSet() + blank + groups.filter { isDone(it[0]) }).flatten()
+            if (next != items.toList()) { items.clear(); items.addAll(next) }
+        }
         // ticking a task ticks its subtasks; ticking the last open subtask ticks its task, and unticking one reopens it
         val ticks = rememberTicks()
         fun tick(i: Int) {
@@ -298,6 +317,31 @@ fun InlineChecklist(items0: List<String>, pal: NotePalette, focus: Boolean, seed
                     items[p] = mk(all, false, textOf(items[p]))
                 }
             }
+            sink()
+        }
+        // dragging a row by its handle: where each row is, which one is held, and how far it has been moved
+        val tops = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+        val heights = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+        var dragIdx by remember { mutableStateOf(-1) }
+        var dragDy by remember { mutableStateOf(0f) }
+        var dragTop by remember { mutableStateOf(0f) }
+        var dragLen by remember { mutableStateOf(1) }
+        var lastSwap by remember { mutableStateOf(0L) }
+        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        fun dragStep() {
+            val d = dragIdx
+            if (d < 0 || d >= items.size || System.nanoTime() - lastSwap < 90_000_000L) return   // let the rows settle after a move
+            val center = dragTop + dragDy + (heights[d] ?: return) / 2f
+            val k = (0 until items.size).firstOrNull { it != d && center >= (tops[it] ?: Float.MAX_VALUE) && center < (tops[it] ?: 0f) + (heights[it] ?: 0f) } ?: return
+            if (k in d until d + dragLen) return
+            val unit = items.subList(d, d + dragLen).toList()
+            val free = dragLen == 1 && isSub(unit[0])   // a lone subtask can land between any two rows; a task lands between groups
+            val at = if (k < d) (if (free) k else groupStartOf(k)) else (if (free) k + 1 else groupEnd(groupStartOf(k)))
+            repeat(dragLen) { items.removeAt(d) }
+            val ins = if (at > d) at - dragLen else at
+            items.addAll(ins, unit)
+            dragIdx = ins; lastSwap = System.nanoTime()
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         }
         var focusedAt by remember { mutableStateOf(-1) }
         items.forEachIndexed { i, s ->
@@ -305,7 +349,30 @@ fun InlineChecklist(items0: List<String>, pal: NotePalette, focus: Boolean, seed
             val sub = isSub(s)
             val txt = textOf(s)
             val fr = focusers.getOrPut(i) { FocusRequester() }
-            Row(Modifier.fillMaxWidth().padding(start = if (sub) 34.dp else 0.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = if (sub) 34.dp else 0.dp).heightIn(min = 48.dp)
+                    .onGloballyPositioned { tops[i] = it.positionInParent().y; heights[i] = it.size.height.toFloat() }
+                    .zIndex(if (dragIdx == i) 1f else 0f)
+                    .graphicsLayer { if (dragIdx == i) { translationY = dragTop + dragDy - (tops[i] ?: dragTop); shadowElevation = 18f } },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (items.size > 1) Box(
+                    // the handle stays in place for the whole drag, so the gesture is not lost when the row it began on changes places
+                    Modifier.width(22.dp).height(40.dp).pointerInput(i) {
+                        detectDragGestures(
+                            onDragStart = {
+                                val x = items.getOrNull(i)
+                                if (x != null && !isDone(x) && textOf(x).isNotBlank()) {
+                                    dragIdx = i; dragDy = 0f; dragTop = tops[i] ?: 0f; dragLen = if (isSub(x)) 1 else groupEnd(i) - i
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                }
+                            },
+                            onDrag = { change, d -> if (dragIdx >= 0) { change.consume(); dragDy += d.y; dragStep() } },
+                            onDragEnd = { dragIdx = -1; dragDy = 0f; sink() }, onDragCancel = { dragIdx = -1; dragDy = 0f },
+                        )
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { if (!done && txt.isNotBlank()) Icon(Icons.Rounded.DragIndicator, "Reorder", Modifier.size(18.dp), tint = pal.fg.copy(alpha = .35f)) }
                 Box(
                     Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Checkbox, onClickLabel = if (done) "Untick" else "Tick") { tick(i) },
                     contentAlignment = Alignment.Center,

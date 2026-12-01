@@ -876,8 +876,12 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
                 Entry("Roboto Flex", Icons.Rounded.Notes, fRf == 1, keepOpen = true) { fRf = 1 - fRf },
                 Entry("Instrument Serif", Icons.Rounded.Notes, fSerif == 1, keepOpen = true) { fSerif = 1 - fSerif },
             ))
+            var sinkTicked by UiPrefs.tickedSink
             var tmode by UiPrefs.themeMode; var dyn by UiPrefs.dynamic
             Choice("Appearance", listOf("System" to Icons.Rounded.BrightnessAuto, "Light" to Icons.Rounded.LightMode, "Dark" to Icons.Rounded.DarkMode), tmode) { tmode = it }
+            Group("Checklists", listOf(
+                Entry("Move ticked items to the bottom", Icons.Rounded.Checklist, sinkTicked == 1, keepOpen = true) { sinkTicked = 1 - sinkTicked },
+            ))
             if (android.os.Build.VERSION.SDK_INT >= 31) Group("Colour", listOf(
                 Entry("Match my wallpaper", Icons.Rounded.Palette, dyn == 1, keepOpen = true) { dyn = 1 - dyn },
             ))
