@@ -177,8 +177,17 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
     // where the list was left is kept once it comes to rest
     androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { ls.isScrollInProgress }.collect { moving -> if (!moving && ls.layoutInfo.visibleItemsInfo.isNotEmpty()) hubIdx = focus } }
     // the page is Material You's own surface, nothing tinted: the colour comes from the theme and the photos
-    val ink = cs.onSurface
-    Box(Modifier.fillMaxSize().background(cs.surface)) {
+    // the page borrows the palette of the canvas in the middle, so scrolling through the hub washes it from one canvas's colour to the next,
+    // and the board that opens out of the row is already the colour of the page it grew from
+    val curKey = groups.getOrNull(focus.coerceIn(0, (groups.size - 1).coerceAtLeast(0)))
+    val hue by androidx.compose.runtime.produceState<Float?>(null, curKey?.key) {
+        value = curKey?.value?.flatMap { n -> n.photos.mapNotNull { it.path } }?.distinct()?.take(4)?.takeIf { it.isNotEmpty() }?.let { canvasHue(it) }
+    }
+    val tn = hue?.let { canvasTones(it, dark, cs.error) }
+    val pageBg by androidx.compose.animation.animateColorAsState(tn?.bg ?: cs.surface, androidx.compose.animation.core.tween(450), label = "hubBg")
+    val ink by androidx.compose.animation.animateColorAsState(tn?.onBg ?: cs.onSurface, androidx.compose.animation.core.tween(450), label = "hubInk")
+    val acc = tn?.primary ?: cs.primary
+    Box(Modifier.fillMaxSize().background(pageBg)) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
             val pad = ((maxHeight - 96.dp) / 2).coerceAtLeast(60.dp)
             val hubScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -238,7 +247,7 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
                         .drawWithContent {
                             drawContent()
                             drawRect(
-                                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, .14f to Color.Black, .86f to Color.Black, 1f to Color.Transparent),
+                                androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, .13f to Color.Transparent, .25f to Color.Black, .86f to Color.Black, 1f to Color.Transparent),
                                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
                             )
                         },
@@ -266,7 +275,7 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
                                     }
                                 },
                         ) {
-                            Text("\u2192", style = rflexStyle(36.sp, wght = 400, lh = 1f), color = cs.primary, maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = (shift / arrowDp).coerceIn(0f, 1f) })
+                            Text("\u2192", style = rflexStyle(36.sp, wght = 400, lh = 1f), color = acc, maxLines = 1, softWrap = false, modifier = Modifier.align(Alignment.CenterStart).graphicsLayer { alpha = (shift / arrowDp).coerceIn(0f, 1f) })
                             Text(name, style = st, color = ink, modifier = Modifier.align(Alignment.CenterStart).width(availDp.dp).graphicsLayer { translationX = shift * density; alpha = fade })
                         }
                     }
@@ -275,11 +284,11 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
                 Column(Modifier.align(Alignment.CenterEnd).padding(end = 22.dp, top = 150.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     fun chip(t: String, bgc: Color, fgc: Color) = @Composable { Text(t, style = MaterialTheme.typography.labelLarge, color = fgc, modifier = Modifier.clip(CircleShape).background(bgc).padding(horizontal = 12.dp, vertical = 5.dp)) }
                     val notesN = cur.value.size
-                    chip("$notesN note${if (notesN == 1) "" else "s"}", cs.primaryContainer, cs.onPrimaryContainer)()
+                    chip("$notesN note${if (notesN == 1) "" else "s"}", tn?.pc ?: cs.primaryContainer, tn?.onPc ?: cs.onPrimaryContainer)()
                     val ph = cur.value.sumOf { it.photos.size }
-                    if (ph > 0) chip("$ph photo${if (ph == 1) "" else "s"}", cs.secondaryContainer, cs.onSecondaryContainer)()
+                    if (ph > 0) chip("$ph photo${if (ph == 1) "" else "s"}", tn?.sc ?: cs.secondaryContainer, tn?.onSc ?: cs.onSecondaryContainer)()
                     val stars = cur.value.count { it.starred }
-                    if (stars > 0) chip("$stars starred", cs.tertiaryContainer, cs.onTertiaryContainer)()
+                    if (stars > 0) chip("$stars starred", tn?.tc ?: cs.tertiaryContainer, tn?.onTc ?: cs.onTertiaryContainer)()
                     val pl = cur.value.flatMap { it.places.keys }.distinct().size
                     if (pl > 0) chip("$pl place${if (pl == 1) "" else "s"}", cs.surfaceContainerHighest, cs.onSurface)()
                 }
@@ -289,13 +298,13 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
                 val lo = (focus - 6).coerceAtLeast(0); val hi = (focus + 6).coerceAtMost(groups.lastIndex)
                 for (k in lo..hi) {
                     val wTick by androidx.compose.animation.core.animateDpAsState(if (k == focus) 18.dp else 7.dp, androidx.compose.animation.core.spring(.6f, 400f), label = "tick")
-                    Box(Modifier.width(wTick).height(3.dp).clip(CircleShape).background(if (k == focus) cs.primary else cs.outlineVariant))
+                    Box(Modifier.width(wTick).height(3.dp).clip(CircleShape).background(if (k == focus) acc else ink.copy(alpha = .3f)))
                 }
             }
             if (groups.isNotEmpty()) Text(
                 "%02d / %02d".format(focus + 1, groups.size),
-                style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 24.dp).clip(CircleShape).background(cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge, color = tn?.onPc ?: cs.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 20.dp, top = 24.dp).clip(CircleShape).background(tn?.pc ?: cs.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 6.dp),
             )
             TabTitle("Canvases", null, Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = 16.dp).statusBarsPadding(), ink)
         }

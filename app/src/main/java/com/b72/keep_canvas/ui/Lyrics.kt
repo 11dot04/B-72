@@ -63,7 +63,11 @@ fun LyricsCard(text: String, title: String, artist: String, seed: String, modifi
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.GraphicEq, null, Modifier.size(16.dp), tint = ink.copy(alpha = .75f))
             Spacer(Modifier.width(8.dp))
-            Text(listOf(title, artist).filter { it.isNotBlank() }.joinToString("  ·  ").uppercase(), style = mono, maxLines = 1)
+            // the title, and under it the artist, so a long name wraps instead of being cut
+            Column(Modifier.weight(1f)) {
+                if (title.isNotBlank()) Text(title.uppercase(), style = mono)
+                if (artist.isNotBlank()) Text(artist.uppercase(), style = mono, color = ink.copy(alpha = .75f))
+            }
         }
     }
 }

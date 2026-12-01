@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -83,13 +84,25 @@ import kotlinx.coroutines.launch
 
 private class Opt(val id: String, val label: String, val icon: ImageVector)
 
+/** Whether the clipboard holds a picture right now. */
+private fun clipHasImage(ctx: android.content.Context): Boolean = runCatching {
+    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+    cm.hasPrimaryClip() && cm.primaryClipDescription?.hasMimeType("image/*") == true
+}.getOrDefault(false)
+
+/** The pictures on the clipboard, as addresses the app may read. */
+private fun clipImages(ctx: android.content.Context): List<android.net.Uri> = runCatching {
+    val clip = ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip ?: return@runCatching emptyList<android.net.Uri>()
+    (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+}.getOrDefault(emptyList())
+
 private val OPTS = listOf(
     Opt("photo", "Photos", Icons.Rounded.AddPhotoAlternate), Opt("list", "Checklist", Icons.Rounded.Checklist),
     Opt("link", "Link", Icons.Rounded.Link), Opt("quote", "Quote", Icons.Rounded.FormatQuote),
     Opt("film", "Film & show", Icons.Rounded.Movie), Opt("book", "Book", Icons.Rounded.MenuBook),
     Opt("track", "Track", Icons.Rounded.MusicNote), Opt("recipe", "Recipe", Icons.Rounded.LocalDining),
     Opt("audio", "Audio", Icons.Rounded.Mic), Opt("scan", "Scan", Icons.Rounded.CameraAlt), Opt("draw", "Drawing", Icons.Rounded.Draw),
-    Opt("text", "Note", Icons.Rounded.EditNote),
+    Opt("text", "Note", Icons.Rounded.EditNote), Opt("clip", "Clipboard", Icons.Rounded.ContentPaste),
 )
 
 /**
@@ -149,6 +162,8 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
         if (ok) shot?.let { repo.addPhotos(noteId, listOf(it)) }
         onClose()
     }
+    // an image copied from anywhere (a photo, a web page, a keyboard's clipboard) can be pasted in from here: the editor's own field cannot take images from a keyboard
+    val hasClipImage = remember { clipHasImage(ctx) }
     fun go(id: String) {
         when (id) {
             "scan" -> {
@@ -158,6 +173,7 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
                 cam.launch(u)
             }
             "photo" -> pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            "clip" -> { repo.addPhotos(noteId, clipImages(ctx)); onClose() }
             "list" -> {
                 if (!hasList) repo.appendBlock(noteId, newBlock(Kind.Checklist, "in_c${System.nanoTime()}", title = "List", items = listOf("")))
                 onClose()
@@ -171,7 +187,7 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
             if (mode == null) {
                 Text("Add to this note", style = flexStyle(androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp), wght = 720, rond = 40f))
                 LazyVerticalGrid(GridCells.Fixed(4), Modifier.padding(top = 16.dp).height(300.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(OPTS.filter { initial != null || it.id in setOf("photo", "scan", "list", "quote", "audio", "draw") }) { o ->
+                    items(OPTS.filter { if (it.id == "clip") initial == null && hasClipImage else initial != null || it.id in setOf("photo", "scan", "list", "quote", "audio", "draw") }) { o ->
                         Column(
                             Modifier.clip(RoundedCornerShape(22.dp)).background(cs.secondaryContainer).clickable(onClickLabel = o.label) { go(o.id) }.padding(vertical = 16.dp).fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,

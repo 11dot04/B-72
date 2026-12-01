@@ -134,7 +134,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private fun hsl(h: Float, s: Float, l: Float) = Color(ColorUtils.HSLToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s, l)))
+internal fun hsl(h: Float, s: Float, l: Float) = Color(ColorUtils.HSLToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s, l)))
 
 /** The error red nudged up to 20 degrees toward the canvas hue, so a delete button belongs to the board instead of sitting on it like a sticker. */
 private fun harmonised(c: Color, hue: Float): Color {
@@ -165,11 +165,11 @@ private fun dominantHue(hues: List<Float>): Float {
  * the way Material 3 builds a whole scheme from a single colour, so the cards belong together and to the ground behind them.
  */
 private fun swatchesFor(h: Float, dark: Boolean): List<Pair<Color, Color>> = if (dark) listOf(
-    hsl(h, .55f, .36f) to hsl(h, .7f, .93f), hsl(h + 25f, .5f, .32f) to hsl(h + 25f, .6f, .93f),
-    hsl(h + 60f, .52f, .33f) to hsl(h + 60f, .6f, .93f), hsl(h, .34f, .27f) to hsl(h, .4f, .92f),
+    hsl(h, .55f, .36f) to hsl(h, .7f, .93f), hsl(h + 10f, .5f, .32f) to hsl(h + 10f, .6f, .93f),
+    hsl(h + 346f, .52f, .33f) to hsl(h + 346f, .6f, .93f), hsl(h, .34f, .27f) to hsl(h, .4f, .92f),
 ) else listOf(
-    hsl(h, .6f, .72f) to hsl(h, .5f, .12f), hsl(h + 25f, .55f, .8f) to hsl(h + 25f, .5f, .12f),
-    hsl(h + 60f, .6f, .8f) to hsl(h + 60f, .5f, .12f), hsl(h, .55f, .92f) to hsl(h, .5f, .12f),
+    hsl(h, .6f, .72f) to hsl(h, .5f, .12f), hsl(h + 10f, .55f, .8f) to hsl(h + 10f, .5f, .12f),
+    hsl(h + 346f, .6f, .8f) to hsl(h + 346f, .5f, .12f), hsl(h, .55f, .92f) to hsl(h, .5f, .12f),
 )
 
 /** The canvas takes its colour from its photos: a pastel wash in light mode, a deep tint of the same hue in dark mode. Cards stay bright either way. */
@@ -177,15 +177,15 @@ private fun tonesFor(hue: Float, dark: Boolean, error: Color, sw: List<Pair<Colo
     bg = hsl(hue, .62f, .19f), onBg = hsl(hue, .35f, .94f),
     primary = hsl(hue, .82f, .74f), onPrimary = hsl(hue, .7f, .1f),
     pc = hsl(hue, .55f, .36f), onPc = hsl(hue, .7f, .93f),
-    sc = hsl(hue + 25f, .5f, .32f), onSc = hsl(hue + 25f, .6f, .93f),
-    tc = hsl(hue + 60f, .52f, .33f), onTc = hsl(hue + 60f, .6f, .93f),
+    sc = hsl(hue + 10f, .5f, .32f), onSc = hsl(hue + 10f, .6f, .93f),
+    tc = hsl(hue + 346f, .52f, .33f), onTc = hsl(hue + 346f, .6f, .93f),
     error = error, swatches = sw, blockHue = blockHue,
 ) else Tones(
     bg = hsl(hue, .62f, .84f), onBg = hsl(hue, .45f, .1f),
     primary = hsl(hue, .55f, .38f), onPrimary = hsl(hue, .4f, .97f),
     pc = hsl(hue, .6f, .72f), onPc = hsl(hue, .5f, .12f),
-    sc = hsl(hue + 25f, .55f, .8f), onSc = hsl(hue + 25f, .5f, .12f),
-    tc = hsl(hue + 60f, .6f, .8f), onTc = hsl(hue + 60f, .5f, .12f),
+    sc = hsl(hue + 10f, .55f, .8f), onSc = hsl(hue + 10f, .5f, .12f),
+    tc = hsl(hue + 346f, .6f, .8f), onTc = hsl(hue + 346f, .5f, .12f),
     error = error, swatches = sw, blockHue = blockHue,
 )
 
@@ -202,6 +202,15 @@ suspend fun hueOfPhoto(path: String): Float? {
     }
     return null
 }
+
+/** The one hue a set of photos agrees on, or null when none of them has colour to speak of. */
+suspend fun canvasHue(paths: List<String>): Float? {
+    val hs = paths.mapNotNull { hueOfPhoto(it) }
+    return if (hs.isEmpty()) null else dominantHue(hs)
+}
+
+/** The palette of a canvas of that hue: the very one its board is drawn in, so a page that borrows it matches the board it leads to. */
+fun canvasTones(hue: Float, dark: Boolean, error: Color): Tones = tonesFor(hue, dark, harmonised(error, hue), swatchesFor(hue, dark), emptyMap())
 
 /** The canvas takes one palette from the photos on it, and every card is a tone of it. */
 @Composable
@@ -321,6 +330,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
         val groundAt: (Offset) -> Color = { t.bg }
         val ordered = liftTick.let { cards }.sortedWith(compareBy<Card> { com.b72.keep_canvas.ui.board.zKey(it) })
         val origin = { Offset(pan.x, pan.y) }
+        val heroes = remember(cards.size, liftTick) { cards.distinctBy { it.noteId }.map { it.id }.toSet() }
         Box(
             Modifier.fillMaxSize().panning(pan).pointerInput(Unit) { detectTapGestures(onDoubleTap = { pan.home() }) },
         ) {
@@ -339,6 +349,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                     c, s, t, topInset, origin, groundAt,
                     dragging = dragId == c.id,
                     all = cards,
+                    hero = heroes.contains(c.id),
                     onDragStart = {
                         dragId = c.id
                         c.lift = (cards.maxOfOrNull { it.lift } ?: 0) + 1
@@ -376,9 +387,14 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
             val btn = IconButtonDefaults.iconButtonColors(containerColor = t.pc, contentColor = t.onPc)
             IconButton(onClick = onBack, colors = btn) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Text(
-                tag, style = flexStyle(26.sp, wght = 720, wdth = 108f, rond = 40f), color = t.onBg, maxLines = 1,
+                tag.replaceFirstChar { it.uppercase() }, style = flexStyle(26.sp, wght = 720, wdth = 108f, rond = 40f), color = t.onBg, maxLines = 1,
+                // the name shrinks to fit the room the buttons leave, rather than being cut off
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 26.sp),
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             )
+            // undo and redo only exist once there is something to undo or redo
+            androidx.compose.animation.AnimatedVisibility(placed.canUndo) { IconButton(onClick = { placed.undo() }, colors = btn) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") } }
+            androidx.compose.animation.AnimatedVisibility(placed.canRedo) { IconButton(onClick = { placed.redo() }, colors = btn) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") } }
             IconButton(onClick = { gridPref = 1 - gridPref }, colors = btn) { Icon(Icons.Rounded.GridOn, if (grid) "Hide the dot grid" else "Show the dot grid") }
         }
         if (placed.drawing) {
@@ -421,20 +437,17 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                 dismissButton = { androidx.compose.material3.TextButton({ textEdit = null }) { Text("Cancel") } },
             )
         }
-        // the tools stand in a horizontal floating bar along the bottom (it scrolls sideways when it must), the new-note button beside it
+        // the five tools stand in a floating bar along the bottom, all in view; the new-note button beside it
         Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).clip(RoundedCornerShape(30.dp)).background(t.tc)
-                .horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
+            Modifier.weight(1f).clip(RoundedCornerShape(30.dp)).background(t.tc).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             val on = IconButtonDefaults.iconButtonColors(contentColor = t.onTc, disabledContentColor = t.onTc.copy(alpha = .35f))
             IconButton(onClick = { trayMode = 1 }, colors = on) { Icon(Icons.Rounded.AddReaction, "Stickers and artifacts") }
             IconButton(onClick = { textEdit = null to "" }, colors = on) { Icon(Icons.Rounded.TextFields, "Add text") }
             IconButton(onClick = { trayMode = 2 }, colors = on) { Icon(Icons.Rounded.Draw, "Stamps") }
             IconButton(onClick = { placed.drawing = !placed.drawing; placed.selected = null }, colors = IconButtonDefaults.iconButtonColors(containerColor = if (placed.drawing) t.primary else Color.Transparent, contentColor = if (placed.drawing) t.onPrimary else t.onTc)) { Icon(Icons.Rounded.Gesture, "Draw, arrows and scribbles") }
-            IconButton(onClick = { placed.undo() }, enabled = placed.canUndo, colors = on) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
-            IconButton(onClick = { placed.redo() }, enabled = placed.canRedo, colors = on) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
             IconButton(onClick = { force[0] = true; shuffle++; retidy++ }, colors = on) { Icon(Icons.Rounded.AutoFixHigh, "Arrange the canvas again") }
         }
         Spacer(Modifier.width(10.dp))
@@ -467,7 +480,7 @@ private fun persist(repo: Repo, tag: String, changed: List<Card>) {
 @Composable
 private fun BoardCard(
     c: Card, s: Scale, t: Tones, topInset: Float, origin: () -> Offset, groundAt: (Offset) -> Color,
-    dragging: Boolean, all: List<Card>,
+    dragging: Boolean, all: List<Card>, hero: Boolean,
     onDragStart: () -> Unit, onMove: (Float, Float) -> Unit, onFinger: (Offset) -> Unit, onDrop: () -> Unit, onOpen: () -> Unit, onNudge: (Float, Float) -> Unit,
 ) {
     val u = s.u
@@ -500,6 +513,8 @@ private fun BoardCard(
                 drawRoundRect(col, cornerRadius = androidx.compose.ui.geometry.CornerRadius(s.dp(radius + ring).toPx()))
             }
             .padding(s.dp(ring))
+            // a note's first card grows into the note page and shrinks back into it (one card per note: a shared element needs a unique key)
+            .then(if (hero) Modifier.noteContainer(c.noteId, s.dp(radius).coerceAtLeast(12.dp)) else Modifier)
             .clip(RoundedCornerShape(s.dp(radius)))
             .semantics {
                 contentDescription = c.label

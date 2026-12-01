@@ -3,6 +3,8 @@
 package com.b72.keep_canvas.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.verticalScroll
@@ -543,7 +545,12 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
         }
     }
     androidx.compose.runtime.LaunchedEffect(focus, shelf) { LibraryPos.row[shelf] = focus }
-    Box(Modifier.fillMaxSize()) {
+    // the page is washed with the colour of the poster, cover or sleeve in front, and moves to the next one's as you go through the shelf
+    val inFront = items.getOrNull((if (isFilm) filmIdx else if (isBook) bookIdx else focus).coerceIn(0, (items.size - 1).coerceAtLeast(0)))?.second
+    val coverHue by androidx.compose.runtime.produceState<Float?>(null, inFront?.path) { value = inFront?.path?.let { hueOfPhoto(it) } }
+    val darkPage = isAppDark()
+    val washTo by animateColorAsState(coverHue?.let { hsl(it, .5f, if (darkPage) .2f else .87f) } ?: cs.surface, androidx.compose.animation.core.tween(600), label = "wash")
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to washTo, 1f to cs.surface, endY = size.height * .85f)) }) {
     Column(Modifier.fillMaxSize().bottomBlur(4.dp, .8f).statusBarsPadding().verticalScroll(page).padding(top = 16.dp)) {
         TabTitle("Library", counts.sum(), Modifier.padding(horizontal = 20.dp))
         Text("Everything you saved that has a shape of its own.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 4.dp))

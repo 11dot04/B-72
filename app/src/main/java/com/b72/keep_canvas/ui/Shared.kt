@@ -127,10 +127,11 @@ val NavInset = 96.dp
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun Modifier.floating(on: Boolean = true): Modifier {
-    // [on] is false while a page that belongs to this screen is open (an artifact's page, say): the button then stays under it like the rest of the screen
+    // [on] is false while a page that belongs to this screen is open (an artifact's page, say): the button then stays under it like the rest of the screen.
+    // Opening.sub says the same for every screen that sets it, so a title or a tab row that floats cannot ride over the page growing out of the list.
     if (!on) return this
     val c = LocalShared.current ?: return this
-    return with(c.st) { this@floating.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f, renderInOverlay = { isTransitionActive && !Opening.paging }) }
+    return with(c.st) { this@floating.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f, renderInOverlay = { isTransitionActive && !Opening.paging && !Opening.sub }) }
 }
 
 /** The transition scope of the screen showing right now, so any card that opens a note can be a container without it being passed down. */
