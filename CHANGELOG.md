@@ -20,6 +20,14 @@ The newest version is on top. The release workflow uses the section for the tag 
 - The Library tab row scrolls and keeps the chosen shelf in view; fixed the clipped "Links" tab.
 - Ideas now read the note's own words and tags, and appear below them; previews show `[[links]]` as titles; one count of notes; settings title clear of the back button; dark launch no longer flashes white.
 
+**Canvas, transitions and shelves**
+- A page that opens from a list (a screenshot's page, for one) now covers the list's title, tabs and search instead of letting them ride over it.
+- Cards on a canvas grow into their note and shrink back into the card, like a home tile.
+- Canvas: the name keeps its capital and shrinks to fit; undo and redo appear only when there is something to undo; all five tools fit in view, no sideways scroll; the roles of a canvas's palette now sit a few degrees apart instead of a different colour (a brown board no longer gets a green toolbar).
+- Canvas hub and Library: the page takes on the colour of the canvas, poster, cover or sleeve in the middle; the hub's top fade no longer lets names ghost through the title.
+- Lyrics card: the artist has a line of its own, so long names wrap.
+- Add sheet: "Clipboard" pastes a copied image into the note.
+
 ## 1.0.0
 
 The first public release.
