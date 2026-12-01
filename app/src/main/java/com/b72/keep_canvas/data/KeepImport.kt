@@ -39,8 +39,17 @@ object KeepImport {
                 }
             }
         }
-        val notes = jsons.mapNotNull { j -> runCatching { toNote(j, dir) }.getOrNull() }
-        return if (notes.isEmpty()) null else Library(notes = notes)
+        val all = jsons.mapNotNull { j -> runCatching { toNote(j, dir)?.let { n -> n to ((j["isArchived"] as? JsonPrimitive)?.booleanOrNull == true) } }.getOrNull() }
+        if (all.isEmpty()) return null
+        // what was archived in Keep arrives archived, not in the main list
+        return Library(notes = all.filter { !it.second }.map { it.first }, archive = all.filter { it.second }.map { it.first })
+    }
+
+    /** Keep's note colours onto B-72's swatches (see NOTE_SWATCHES in the UI): the nearest of the ten. */
+    private fun colorOf(name: String) = when (name.uppercase()) {
+        "RED" -> 1; "ORANGE" -> 2; "YELLOW" -> 3; "GREEN" -> 4; "TEAL" -> 5
+        "BLUE" -> 6; "CERULEAN" -> 7; "PURPLE" -> 8; "PINK" -> 9; "BROWN", "GRAY" -> 10
+        else -> 0
     }
 
     private fun str(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -73,6 +82,6 @@ object KeepImport {
         }
         if (blocks.isEmpty()) return null
         val tags = (o["labels"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { l -> str(l, "name").trim().takeIf { n -> n.isNotEmpty() } } }
-        return Note(id = id, blocks = blocks, tags = tags, edited = edited, starred = (o["isPinned"] as? JsonPrimitive)?.booleanOrNull == true)
+        return Note(id = id, blocks = blocks, tags = tags, edited = edited, starred = (o["isPinned"] as? JsonPrimitive)?.booleanOrNull == true, color = colorOf(str(o, "color")))
     }
 }
