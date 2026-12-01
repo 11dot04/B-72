@@ -28,6 +28,12 @@ The newest version is on top. The release workflow uses the section for the tag 
 - Lyrics card: the artist has a line of its own, so long names wrap.
 - Add sheet: "Clipboard" pastes a copied image into the note.
 
+**Checklists and Keep import**
+- Ticked items settle below the open ones (a setting, on by default, under Checklists); the empty "List item" row stays last among the open ones.
+- Open items have a handle: drag to reorder. A task carries its subtasks; a subtask can land between any two rows.
+- Note and checklist cards on a canvas have a serif title over the sans body.
+- Importing from Keep keeps note colours (mapped to the nearest of the ten swatches) and files archived notes in the archive instead of the main list.
+
 ## 1.0.0
 
 The first public release.
