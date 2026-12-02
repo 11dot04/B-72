@@ -34,6 +34,11 @@ The newest version is on top. The release workflow uses the section for the tag 
 - Note and checklist cards on a canvas have a serif title over the sans body.
 - Importing from Keep keeps note colours (mapped to the nearest of the ten swatches) and files archived notes in the archive instead of the main list.
 
+**Editor and transitions**
+- The note editor now uses Compose's state-based text field, so a keyboard (Gboard's clipboard, stickers, GIFs) can send a picture straight into a note; it arrives as a photo. Formatting, lists, numbering and the @ helpers run the same rules as before.
+- A tile settling back into Artifacts or Screens now slips under the title and tabs instead of riding over or showing through them; opening a related note no longer shows two toolbars at once.
+- Canvas cards go back to a sans title (the serif was an experiment that crowded the preview).
+
 ## 1.0.0
 
 The first public release.
