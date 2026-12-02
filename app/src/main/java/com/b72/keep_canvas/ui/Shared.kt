@@ -1,5 +1,9 @@
 package com.b72.keep_canvas.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -132,6 +136,28 @@ fun Modifier.floating(on: Boolean = true): Modifier {
     if (!on) return this
     val c = LocalShared.current ?: return this
     return with(c.st) { this@floating.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f, renderInOverlay = { isTransitionActive && !Opening.paging && !Opening.sub }) }
+}
+
+/**
+ * A fade from the page colour at the top edge, there only while a page is moving: a tile settling back into its list slips under the title and
+ * tabs, the way it already slips under the bar at the bottom, instead of riding over them or showing through them. It ends where the list begins.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun TopVeil(modifier: Modifier = Modifier, topOfList: () -> Float) {
+    val c = LocalShared.current ?: return
+    val page = MaterialTheme.colorScheme.surface
+    val h = with(androidx.compose.ui.platform.LocalDensity.current) { topOfList().toDp() }
+    if (h <= 0.dp) return
+    val live = { c.st.isTransitionActive && !Opening.paging && !Opening.sub }
+    with(c.st) {
+        androidx.compose.foundation.layout.Box(
+            modifier.fillMaxWidth().height(h)
+                .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 9f, renderInOverlay = { live() })
+                .drawWithContent { if (live()) drawContent() }
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to page, .82f to page, 1f to page.copy(alpha = 0f))),
+        )
+    }
 }
 
 /** The transition scope of the screen showing right now, so any card that opens a note can be a container without it being passed down. */

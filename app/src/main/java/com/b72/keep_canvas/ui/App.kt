@@ -189,6 +189,8 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                     onAddTag = { t -> repo.upsert(note.copy(tags = (note.tags + t).distinct())) },
                     onRemoveTag = { t -> repo.upsert(note.copy(tags = note.tags - t)) },
                     onOpenNote = { open = it },
+                    // going from one note to another: the page being left drops its bar at once, so two bars are never on screen over each other
+                    hideBar = leaving && open != null && open != id,
                     onColor = { c -> repo.upsert(note.copy(color = c)) },
                     onRemind = { at ->
                         repo.upsert(note.copy(remind = at))

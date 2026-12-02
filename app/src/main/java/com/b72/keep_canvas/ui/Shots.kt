@@ -2,6 +2,8 @@
 
 package com.b72.keep_canvas.ui
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -275,7 +277,9 @@ fun ShotsScreen() {
     val kst = remember { KeptState() }
     androidx.compose.runtime.DisposableEffect(detail != null) { Opening.sub = detail != null; onDispose { Opening.sub = false } }
     androidx.activity.compose.BackHandler(detail != null) { detail = null }
+    var paneTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     Box(Modifier.fillMaxSize()) {
+        TopVeil(Modifier.align(Alignment.TopStart)) { if (tab == 1 && kst.top.floatValue > 0f) kst.top.floatValue else paneTop }
         // the lists are the container a screenshot's page grows out of; they step aside while a page is open (what was typed or scrolled is kept in [kst])
         androidx.compose.animation.AnimatedVisibility(visible = detail == null, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
         val av = this
@@ -295,7 +299,7 @@ fun ShotsScreen() {
                         Text("READING ${d + 1} OF $t", style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = .6.sp), color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp))
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { paneTop = it.positionInRoot().y }) {
                     when (tab) {
                         0 -> ReviewPane(
                             queue, snoozed, onDecide = { s, st -> Shots.setState(ctx, s.id, st) }, onUndo = { id -> Shots.setState(ctx, id, "new") },
@@ -577,6 +581,8 @@ private class KeptState {
     val q = mutableStateOf(""); val cat = mutableStateOf<String?>(null); val col = mutableStateOf<String?>(null)
     val answer = mutableStateOf<String?>(null); val matches = mutableStateOf<List<Shot>>(emptyList())
     val grid = androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState()
+    /** Where the list of kept screenshots begins on the screen, so a tile settling back can slip under the search and chips above it. */
+    val top = androidx.compose.runtime.mutableFloatStateOf(0f)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -653,7 +659,8 @@ private fun KeptPane(kept: List<Shot>, infos: Map<Long, ShotInfo>, grow: SharedC
         androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
             androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(2), state = st.grid,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 150.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 14.dp, modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 14.dp,
+            modifier = Modifier.weight(1f).onGloballyPositioned { st.top.floatValue = it.positionInRoot().y },
         ) {
             // the answer, in the manner of Pixel Screenshots: a sentence, where it came from, and what it came from
             answer?.let { a ->

@@ -160,7 +160,7 @@ fun NotePage(
     onOpenNote: (String) -> Unit = {}, related: List<Note> = emptyList(),
     onRemind: (Long) -> Unit = {}, allNotes: List<Note> = emptyList(), onAddTag: (String) -> Unit = {}, onRemoveTag: (String) -> Unit = {},
     onSmart: (Boolean) -> Unit = {}, onAppend: (String) -> Unit = {}, onInsert: (String, List<String>) -> Unit = { _, _ -> },
-    onStar: () -> Unit = {}, onColor: (Int) -> Unit = {}, onTitle: (String) -> Unit = {}, onRich: (blockId: String, text: String, spans: String, indent: Boolean) -> Unit = { _, _, _, _ -> }, onLayout: (String) -> Unit = {}, repo: com.b72.keep_canvas.data.Repo? = null, addFirst: String? = null, onAddFirstDone: () -> Unit = {},
+    onStar: () -> Unit = {}, hideBar: Boolean = false, onColor: (Int) -> Unit = {}, onTitle: (String) -> Unit = {}, onRich: (blockId: String, text: String, spans: String, indent: Boolean) -> Unit = { _, _, _, _ -> }, onLayout: (String) -> Unit = {}, repo: com.b72.keep_canvas.data.Repo? = null, addFirst: String? = null, onAddFirstDone: () -> Unit = {},
     onItems: (blockId: String, items: List<String>) -> Unit = { _, _ -> }, autoFocus: Boolean = false,
 ) {
     val pal = rememberNotePalette(note)
@@ -260,7 +260,10 @@ fun NotePage(
         // the line being typed is kept near the middle, so neither the keyboard nor the formatting strip ever covers it
         val richNow by androidx.compose.runtime.rememberUpdatedState(rich)
         val spec = remember { TypingSpec { richNow != null } }
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides spec,
+            LocalImageReceiver provides { uris -> repo?.addPhotos(note.id, uris) },
+        ) {
         LazyColumn(
             state = ls,
             modifier = Modifier.fillMaxSize().imePadding().onGloballyPositioned { vp = it.boundsInRoot() },
@@ -495,7 +498,7 @@ fun NotePage(
         // reminder and details on the sides, the primary action in the middle as a split button
         // the toolbar is the container the add card grows out of, so it steps aside (and comes back) as that card opens and closes
         androidx.compose.animation.AnimatedVisibility(
-            visible = rich == null && !tagging && !adding,
+            visible = rich == null && !tagging && !adding && !hideBar,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
             enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None,
         ) { HorizontalFloatingToolbar(

@@ -1,5 +1,12 @@
 package com.b72.keep_canvas.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.hasMediaType
+import androidx.compose.foundation.content.MediaType
+import androidx.compose.foundation.content.TransferableContent
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.positionInParent
@@ -17,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -100,6 +106,9 @@ fun InlineTitle(initial: String, placeholder: String, pal: NotePalette, focus: B
     }
 }
 
+/** Where a picture goes when something other than the picker sends one into a field (a keyboard, a drag). The note page sets it to "add it to this note". */
+val LocalImageReceiver = androidx.compose.runtime.compositionLocalOf<(List<android.net.Uri>) -> Unit> { { } }
+
 /** A block of words edited in place, with formatting. With links in it, it reads as live text until you tap it. */
 @Composable
 fun InlineBody(
@@ -145,7 +154,8 @@ fun InlineBody(
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
     var lay by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val style = if (st.indentOn) base.copy(textIndent = androidx.compose.ui.text.style.TextIndent(firstLine = 28.sp)) else base
-    val vt = remember(st.spans) { richTransformation(st.spans, 18f) }
+    val vt = remember(st) { richOutput(st, 18f) }
+    val receiveImages = LocalImageReceiver.current
     // where the caret is on screen after each layout, so the page can keep it clear of the keyboard strip (the page does the scrolling, once, itself)
     val caretCb by rememberUpdatedState(onCaret)
     LaunchedEffect(lay) {
@@ -223,8 +233,17 @@ fun InlineBody(
         } else {
             if (st.tv.text.isEmpty()) Text(placeholder, style = style, color = pal.fg.copy(alpha = .4f))
             BasicTextField(
-                st.tv, { st.edit(it) },
-                Modifier.fillMaxWidth().focusRequester(fr).onGloballyPositioned { fieldAt = it }.onPreviewKeyEvent { e ->
+                st.fieldState,
+                Modifier.fillMaxWidth().contentReceiver(object : ReceiveContentListener {
+                    // a picture sent in by the keyboard (its clipboard, stickers, GIFs) or dropped on the field becomes a photo in the note
+                    override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
+                        if (!transferableContent.hasMediaType(MediaType.Image)) return transferableContent
+                        val got = ArrayList<android.net.Uri>()
+                        val rest = transferableContent.consume { item -> val u = item.uri; if (u != null) { got += u; true } else false }
+                        if (got.isNotEmpty()) receiveImages(got)
+                        return rest
+                    }
+                }).focusRequester(fr).onGloballyPositioned { fieldAt = it }.onPreviewKeyEvent { e ->
                     // a hardware keyboard: Ctrl+B, I, U, Shift+X for strike, E for code, Tab / Shift+Tab to indent
                     if (e.type != KeyEventType.KeyDown) false
                     else if (e.isCtrlPressed) when (e.key) {
@@ -241,7 +260,8 @@ fun InlineBody(
                     // the first report is "not focused yet", before the field has asked for focus: only a focus that is lost afterwards ends editing
                     if (it.isFocused) { hadFocus = true; onRich(st) } else { onRich(null); if (links && hadFocus) { editing = false; hadFocus = false } }
                 },
-                textStyle = style, cursorBrush = SolidColor(pal.primary), visualTransformation = vt, onTextLayout = { lay = it },
+                inputTransformation = st.input, outputTransformation = vt,
+                textStyle = style, cursorBrush = SolidColor(pal.primary), onTextLayout = { get -> lay = get() },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
         }

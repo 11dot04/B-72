@@ -1,5 +1,8 @@
 package com.b72.keep_canvas.ui
 
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -198,7 +201,34 @@ fun styled(text: String, spans: List<Span>, base: Float = 18f): AnnotatedString 
 
 /** The text being edited plus its formatting. [active] are the formats the next typed letter gets. */
 class RichState(text: String, spans: List<Span>, var indent: Boolean) {
-    var tv by mutableStateOf(TextFieldValue(text, TextRange(text.length)))
+    /** What the editor shows and the keyboard types into. It is the state-based kind, which is what lets a keyboard hand an image to the field. */
+    val fieldState = TextFieldState(text, TextRange(text.length))
+
+    /** The words and the caret as one value: what the rest of the app reads, and sets when the app itself changes the words (lists, rules, a swapped token). */
+    var tv: TextFieldValue
+        get() = TextFieldValue(fieldState.text.toString(), fieldState.selection)
+        set(v) = fieldState.edit {
+            replace(0, length, v.text)
+            selection = TextRange(v.selection.start.coerceIn(0, length), v.selection.end.coerceIn(0, length))
+        }
+
+    /**
+     * What happens as the person types: the formatting follows the words, a bullet continues on the next line, numbers are renumbered. The rules are
+     * the ones [edit] has always applied; they are run on a copy of the state, and the field is then handed only the result.
+     */
+    val input = InputTransformation {
+        val old = originalText.toString()
+        val proposed = asCharSequence().toString()
+        val scratch = RichState(old, this@RichState.spans, indentOn)
+        val was = originalSelection   // taken here: inside the block below, the names mean the copy's buffer
+        scratch.fieldState.edit { selection = TextRange(was.start.coerceIn(0, length), was.end.coerceIn(0, length)) }
+        scratch.active = this@RichState.active; scratch.onLine = onLine; scratch.onTyping = onTyping
+        scratch.edit(TextFieldValue(proposed, selection))
+        val out = scratch.tv
+        if (out.text != proposed) replace(0, length, out.text)
+        selection = TextRange(out.selection.start.coerceIn(0, length), out.selection.end.coerceIn(0, length))
+        this@RichState.spans = scratch.spans; this@RichState.active = scratch.active
+    }
     var spans by mutableStateOf(spans)
     var active by mutableStateOf(emptySet<String>())
     var indentOn by mutableStateOf(indent)
@@ -455,6 +485,13 @@ class RichState(text: String, spans: List<Span>, var indent: Boolean) {
     }
 
     companion object { private val EXCLUSIVE = mapOf("sup" to "sub", "sub" to "sup", "h1" to "h2", "h2" to "h1") }
+}
+
+/** The formatting laid over the words as they are shown; the words themselves are untouched. */
+fun richOutput(st: RichState, base: Float) = OutputTransformation {
+    val a = styled(asCharSequence().toString(), st.spans, base)
+    a.spanStyles.forEach { addStyle(it.item, it.start, it.end) }
+    a.paragraphStyles.forEach { addStyle(it.item, it.start, it.end) }
 }
 
 fun richTransformation(spans: List<Span>, base: Float) = VisualTransformation { t -> TransformedText(styled(t.text, spans, base), OffsetMapping.Identity) }

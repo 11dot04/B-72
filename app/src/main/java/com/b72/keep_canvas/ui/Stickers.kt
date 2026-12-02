@@ -2,6 +2,8 @@
 
 package com.b72.keep_canvas.ui
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -210,18 +212,20 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
     }
 
     androidx.compose.runtime.DisposableEffect(view != null) { Opening.sub = view != null; onDispose { Opening.sub = false } }
+    var gridTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     Box(Modifier.fillMaxSize()) {
+        TopVeil(Modifier.align(Alignment.TopStart)) { gridTop }
         // the grid is the container an artifact's page grows out of; it steps aside while a page is open
         androidx.compose.animation.AnimatedVisibility(visible = view == null, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
         val av = this
         val grow = LocalShared.current?.let { SharedCtx(it.st, av) }
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
-            TabTitle("Artifacts", paths.size, Modifier.padding(top = 16.dp))
+            TabTitle("Artifacts", paths.size, Modifier.floating(view == null).padding(top = 16.dp))
             Text(
                 if (paths.isEmpty()) "THE COLLECTION IS EMPTY" else "${paths.size} OBJECT${if (paths.size == 1) "" else "S"}  \u00b7  ${placed.size} ON DISPLAY  \u00b7  KEPT ON THIS DEVICE",
-                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, letterSpacing = .5.sp), color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
+                style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, letterSpacing = .5.sp), color = cs.onSurfaceVariant, modifier = Modifier.floating(view == null).padding(top = 6.dp),
             )
-            FitTabs(listOf("Stickers", "Stamps", "On display"), listOf(stickers.size, stamps.size, placed.size).map { it.toString() }, tab, { tab = it }, Modifier.padding(top = 14.dp, bottom = 14.dp))
+            FitTabs(listOf("Stickers", "Stamps", "On display"), listOf(stickers.size, stamps.size, placed.size).map { it.toString() }, tab, { tab = it }, Modifier.floating(view == null).padding(top = 14.dp, bottom = 14.dp))
             if (paths.isEmpty() && !busy) Box(Modifier.padding(top = 20.dp).size(132.dp).clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainerHigh).dotGrid(cs.onSurface.copy(alpha = .10f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(44.dp), tint = cs.onSurfaceVariant)
             }
@@ -233,7 +237,7 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
                 )
             }
             LazyVerticalGrid(
-                GridCells.Fixed(2), Modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+                GridCells.Fixed(2), Modifier.fillMaxHeight().onGloballyPositioned { gridTop = it.positionInRoot().y }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(bottom = 200.dp),
             ) {
                 items(shown.size, key = { shown[it] }) { i -> Vitrine(shown[i], onCanvases[shown[i]].orEmpty(), grow) { view = shown[i] } }
