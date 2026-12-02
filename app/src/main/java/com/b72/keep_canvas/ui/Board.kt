@@ -2,6 +2,7 @@
 
 package com.b72.keep_canvas.ui
 
+import androidx.compose.ui.draw.drawWithContent
 import com.b72.keep_canvas.ui.board.swatchOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.VectorConverter
@@ -331,8 +332,12 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
         val ordered = liftTick.let { cards }.sortedWith(compareBy<Card> { com.b72.keep_canvas.ui.board.zKey(it) })
         val origin = { Offset(pan.x, pan.y) }
         val heroes = remember(cards.size, liftTick) { cards.distinctBy { it.noteId }.map { it.id }.toSet() }
+        val rankOf = ordered.mapIndexed { i, c -> c.id to (i + 1f) / (ordered.size + 1f) }.toMap()   // 0..1, in the order the cards are drawn: below the floating bars at 10
         Box(
-            Modifier.fillMaxSize().panning(pan).pointerInput(Unit) { detectTapGestures(onDoubleTap = { pan.home() }) },
+            Modifier.fillMaxSize().topBlur(6.dp, .14f)
+                // and a wash of the ground colour from the top edge, so the title keeps its contrast over a bright photo
+                .drawWithContent { drawContent(); drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to t.bg.copy(alpha = .8f), 1f to Color.Transparent, endY = size.height * .13f)) }
+                .panning(pan).pointerInput(Unit) { detectTapGestures(onDoubleTap = { pan.home() }) },
         ) {
             if (grid) Canvas(Modifier.fillMaxSize()) {
                 // a dot grid that travels with the canvas
@@ -350,6 +355,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                     dragging = dragId == c.id,
                     all = cards,
                     hero = heroes.contains(c.id),
+                    rank = rankOf[c.id] ?: 0f,
                     onDragStart = {
                         dragId = c.id
                         c.lift = (cards.maxOfOrNull { it.lift } ?: 0) + 1
@@ -480,7 +486,7 @@ private fun persist(repo: Repo, tag: String, changed: List<Card>) {
 @Composable
 private fun BoardCard(
     c: Card, s: Scale, t: Tones, topInset: Float, origin: () -> Offset, groundAt: (Offset) -> Color,
-    dragging: Boolean, all: List<Card>, hero: Boolean,
+    dragging: Boolean, all: List<Card>, hero: Boolean, rank: Float,
     onDragStart: () -> Unit, onMove: (Float, Float) -> Unit, onFinger: (Offset) -> Unit, onDrop: () -> Unit, onOpen: () -> Unit, onNudge: (Float, Float) -> Unit,
 ) {
     val u = s.u
@@ -506,6 +512,9 @@ private fun BoardCard(
             .offset { IntOffset((pos.value.x + origin().x).roundToInt(), (pos.value.y + origin().y).roundToInt()) }
             .size(s.dp(c.w * s.cw), s.dp(c.h * s.cw))
             .scale(lift)
+            // a note's first card grows into the note page and shrinks back into it (one card per note: a shared element needs a unique key);
+            // the other cards join it in the overlay, in their own order, while it flies. Both sit above the tilt, so the tilt travels with them
+            .then(if (hero) Modifier.noteContainer(c.noteId, s.dp(radius).coerceAtLeast(12.dp), z = rank) else Modifier.stackedInOverlay(rank))
             .rotate(Math.toDegrees(c.angle.toDouble()).toFloat())
             .drawBehind {
                 // the ring is the colour of the ground beneath the card, so it reads as a gap whatever the ground is doing there
@@ -513,8 +522,6 @@ private fun BoardCard(
                 drawRoundRect(col, cornerRadius = androidx.compose.ui.geometry.CornerRadius(s.dp(radius + ring).toPx()))
             }
             .padding(s.dp(ring))
-            // a note's first card grows into the note page and shrinks back into it (one card per note: a shared element needs a unique key)
-            .then(if (hero) Modifier.noteContainer(c.noteId, s.dp(radius).coerceAtLeast(12.dp)) else Modifier)
             .clip(RoundedCornerShape(s.dp(radius)))
             .semantics {
                 contentDescription = c.label

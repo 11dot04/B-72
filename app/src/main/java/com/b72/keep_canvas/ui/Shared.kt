@@ -69,12 +69,12 @@ fun Modifier.shared(ctx: SharedCtx, key: String, text: Boolean = false, remeasur
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Boolean = true, reveal: Boolean = false, revealShift: Dp = 0.dp, revealMin: Dp = 56.dp): Modifier {
+fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Boolean = true, reveal: Boolean = false, revealShift: Dp = 0.dp, revealMin: Dp = 56.dp, z: Float = 0f): Modifier {
     // springs, as in the Expressive motion scheme: growing uses the slow spatial spring (quick start, long settle, a little overshoot),
     // closing a critically damped one (a glide back with no bounce); a card that only grows into a card uses the default spatial spring
     val scheme = MaterialTheme.motionScheme
     val grow = if (full) scheme.slowSpatialSpec<Rect>() else scheme.defaultSpatialSpec<Rect>()
-    val glide = androidx.compose.animation.core.spring<Rect>(dampingRatio = 1f, stiffness = 320f)
+    val glide = androidx.compose.animation.core.spring<Rect>(dampingRatio = 1f, stiffness = 700f)
     val bounds = BoundsTransform { initial, target -> if (target.width * target.height >= initial.width * initial.height) grow else glide }
     val fadeInSpec = scheme.defaultEffectsSpec<Float>()
     val fadeOutSpec = scheme.fastEffectsSpec<Float>()
@@ -114,6 +114,8 @@ fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Bo
             // fade through, as in the spec: what leaves is gone in 90 ms (so no scaled-up ghost of it rides the growing shape), then what arrives fades in
             enter = fadeIn(fadeInSpec), exit = fadeOut(fadeOutSpec),
             boundsTransform = bounds,
+            // where it sits among the other things drawn over the screen while it flies (a card keeps its place in the stack)
+            zIndexInOverlay = z,
             // a destination is revealed, not shrunk: it is laid out at its real size and the growing container uncovers it from the top, as in the spec's videos
             resizeMode = if (reveal) SharedTransitionScope.ResizeMode.scaleToBounds(androidx.compose.ui.layout.ContentScale.None, align) else SharedTransitionScope.ResizeMode.scaleToBounds(),
             clipInOverlayDuringTransition = OverlayClip(clip),
@@ -138,37 +140,29 @@ fun Modifier.floating(on: Boolean = true): Modifier {
     return with(c.st) { this@floating.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f, renderInOverlay = { isTransitionActive && !Opening.paging && !Opening.sub }) }
 }
 
-/**
- * A fade from the page colour at the top edge, there only while a page is moving: a tile settling back into its list slips under the title and
- * tabs, the way it already slips under the bar at the bottom, instead of riding over them or showing through them. It ends where the list begins.
- */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun TopVeil(modifier: Modifier = Modifier, topOfList: () -> Float) {
-    val c = LocalShared.current ?: return
-    val page = MaterialTheme.colorScheme.surface
-    val h = with(androidx.compose.ui.platform.LocalDensity.current) { topOfList().toDp() }
-    if (h <= 0.dp) return
-    val live = { c.st.isTransitionActive && !Opening.paging && !Opening.sub }
-    with(c.st) {
-        androidx.compose.foundation.layout.Box(
-            modifier.fillMaxWidth().height(h)
-                .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 9f, renderInOverlay = { live() })
-                .drawWithContent { if (live()) drawContent() }
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to page, .82f to page, 1f to page.copy(alpha = 0f))),
-        )
-    }
-}
-
 /** The transition scope of the screen showing right now, so any card that opens a note can be a container without it being passed down. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalShared = compositionLocalOf<SharedCtx?> { null }
 
 /** A card that opens the note [id]: the same container transform as a home tile, so it grows into the page wherever the card is. */
 @Composable
-fun Modifier.noteContainer(id: String, radius: Dp = 28.dp, reveal: Boolean = false): Modifier {
+fun Modifier.noteContainer(id: String, radius: Dp = 28.dp, reveal: Boolean = false, z: Float = 0f): Modifier {
     val c = LocalShared.current ?: return this
-    return container(c, "card-$id", radius, reveal = reveal)
+    return container(c, "card-$id", radius, reveal = reveal, z = z)
+}
+
+/** True while a note is flying out of a card or back into one: its page and a card of that note are both composed. */
+val Opening.cardFlight: Boolean get() = live.any { it.key.startsWith("card-") && it.value >= 2 }
+
+/**
+ * For the cards that are not the one flying: while a card flies they are drawn in the same overlay, in their own order, so the flying card
+ * passes over the ones above it and under the ones below it and keeps its place in the stack when it lands, instead of riding over all of them.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.stackedInOverlay(z: Float): Modifier {
+    val c = LocalShared.current ?: return this
+    return with(c.st) { renderInSharedTransitionScopeOverlay(zIndexInOverlay = z, renderInOverlay = { Opening.cardFlight }) }
 }
 
 /** Any container that is not a note: a canvas, say. Same transform, keyed by [key]. */

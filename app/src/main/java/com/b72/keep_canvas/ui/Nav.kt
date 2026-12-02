@@ -132,6 +132,12 @@ fun FloatingNav(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** The mirror of [bottomBlur]: whatever scrolls up under a title is progressively blurred, strongest at the top edge, clear again by [until]. */
+fun Modifier.topBlur(radius: androidx.compose.ui.unit.Dp = 5.dp, until: Float = .1f): Modifier = this.blur(
+    blurRadiusSpec = BlurRadiusSpec.verticalGradient(stops = listOf(BlurStop(0f, radius), BlurStop(until, 0.dp), BlurStop(1f, 0.dp))),
+    edgeTreatment = BlurredEdgeTreatment.Rectangle,
+)
+
 /** Every tag is a canvas; this is the page that lists them, each as a card with a little spread of its photos. */
 /** The soft fade at the bottom edge shared by every tab: sharp above, melting into blur toward the bottom (Android 13+; older phones show it sharp). */
 fun Modifier.bottomBlur(radius: androidx.compose.ui.unit.Dp = 5.dp, from: Float = .72f): Modifier = this.blur(

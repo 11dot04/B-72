@@ -212,9 +212,7 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
     }
 
     androidx.compose.runtime.DisposableEffect(view != null) { Opening.sub = view != null; onDispose { Opening.sub = false } }
-    var gridTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     Box(Modifier.fillMaxSize()) {
-        TopVeil(Modifier.align(Alignment.TopStart)) { gridTop }
         // the grid is the container an artifact's page grows out of; it steps aside while a page is open
         androidx.compose.animation.AnimatedVisibility(visible = view == null, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
         val av = this
@@ -237,7 +235,7 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
                 )
             }
             LazyVerticalGrid(
-                GridCells.Fixed(2), Modifier.fillMaxHeight().onGloballyPositioned { gridTop = it.positionInRoot().y }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+                GridCells.Fixed(2), Modifier.fillMaxHeight().topBlur(5.dp, .07f), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(bottom = 200.dp),
             ) {
                 items(shown.size, key = { shown[it] }) { i -> Vitrine(shown[i], onCanvases[shown[i]].orEmpty(), grow) { view = shown[i] } }
