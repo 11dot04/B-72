@@ -69,6 +69,11 @@ android {
         abortOnError = false
     }
 
+    // MediaPipe's text-generation library comes along with tasks-text; only the text embedder is used here
+    packaging {
+        jniLibs { excludes += "**/libmediapipe_tasks_textgenai_jni.so" }
+    }
+
     androidResources {
         noCompress += "tflite"
     }
