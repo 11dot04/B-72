@@ -10,3 +10,6 @@
 -keep class com.google.protobuf.** { *; }
 -dontwarn com.google.auto.value.**
 -dontwarn javax.annotation.**
+# MediaPipe refers to these (profiling, graph templates) but its library does not ship them; the text embedder does not use either
+-dontwarn com.google.mediapipe.proto.CalculatorProfileProto$CalculatorProfile
+-dontwarn com.google.mediapipe.proto.GraphTemplateProto$CalculatorGraphTemplate
