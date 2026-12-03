@@ -33,7 +33,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="B-72"
+        android:label="${appLabel}"
         android:theme="@style/Theme.B72">
         <activity
             android:name=".MainActivity"
