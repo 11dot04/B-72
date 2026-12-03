@@ -70,3 +70,22 @@ jobs:
         with:
           name: b72-release-apk
           path: app/build/outputs/apk/release/app-release.apk
+
+      # A shrunk copy for trying out R8. It has its own app id, so it installs beside the real app.
+      # This comes after the uploads above because it overwrites the release output.
+      - name: Build R8 test copy
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+        run: gradle :app:assembleRelease -Pminify -PtestCopy --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b72-r8-test-apk
+          path: app/build/outputs/apk/release/app-release.apk
+
+      # needed to read crash reports from the shrunk build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b72-r8-mapping
+          path: app/build/outputs/mapping/release/mapping.txt
