@@ -652,11 +652,12 @@ private fun KeptPane(kept: List<Shot>, infos: Map<Long, ShotInfo>, grow: SharedC
         }
         if (asking) LoadingIndicator(Modifier.padding(20.dp).size(40.dp).align(Alignment.CenterHorizontally))
         // staggered: every screenshot keeps its own proportions, so nothing is padded out to match its neighbour
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Opening.clipTop = 0f } }   // the list is gone: nothing to tuck under
         androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
             androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(2), state = st.grid,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 150.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 14.dp,
-            modifier = Modifier.weight(1f).topBlur(5.dp, .07f),
+            modifier = Modifier.weight(1f).topBlur(5.dp, .07f).onGloballyPositioned { Opening.clipTop = it.positionInRoot().y },
         ) {
             // the answer, in the manner of Pixel Screenshots: a sentence, where it came from, and what it came from
             answer?.let { a ->

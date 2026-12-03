@@ -499,7 +499,7 @@ fun NotePage(
         // the toolbar is the container the add card grows out of, so it steps aside (and comes back) as that card opens and closes
         androidx.compose.animation.AnimatedVisibility(
             visible = rich == null && !tagging && !adding && !hideBar,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp).aboveOtherFlights(shared, note.id),
             enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None,
         ) { HorizontalFloatingToolbar(
             expanded = barOpen,

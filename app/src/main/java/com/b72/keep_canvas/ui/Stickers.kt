@@ -234,8 +234,9 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
                     style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp),
                 )
             }
+            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Opening.clipTop = 0f } }   // the list is gone: nothing to tuck under
             LazyVerticalGrid(
-                GridCells.Fixed(2), Modifier.fillMaxHeight().topBlur(5.dp, .07f), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
+                GridCells.Fixed(2), Modifier.fillMaxHeight().topBlur(5.dp, .07f).onGloballyPositioned { Opening.clipTop = it.positionInRoot().y }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp),
                 contentPadding = PaddingValues(bottom = 200.dp),
             ) {
                 items(shown.size, key = { shown[it] }) { i -> Vitrine(shown[i], onCanvases[shown[i]].orEmpty(), grow) { view = shown[i] } }

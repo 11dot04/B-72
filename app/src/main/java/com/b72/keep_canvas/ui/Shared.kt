@@ -80,6 +80,7 @@ fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Bo
     val fadeOutSpec = scheme.fastEffectsSpec<Float>()
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val screen = cfg.screenWidthDp.toFloat() * cfg.screenHeightDp
+    val screen2 = cfg.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
     val clip = remember(radius, full, screen) {
         object : androidx.compose.ui.graphics.Shape {
             override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
@@ -104,6 +105,7 @@ fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Bo
             }
         }
     }
+    androidx.compose.runtime.SideEffect { Opening.screenH = screen2 }
     androidx.compose.runtime.DisposableEffect(key) {
         Opening.live[key] = (Opening.live[key] ?: 0) + 1
         onDispose { Opening.live[key] = ((Opening.live[key] ?: 1) - 1).coerceAtLeast(0) }
@@ -118,7 +120,7 @@ fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Bo
             zIndexInOverlay = z,
             // a destination is revealed, not shrunk: it is laid out at its real size and the growing container uncovers it from the top, as in the spec's videos
             resizeMode = if (reveal) SharedTransitionScope.ResizeMode.scaleToBounds(androidx.compose.ui.layout.ContentScale.None, align) else SharedTransitionScope.ResizeMode.scaleToBounds(),
-            clipInOverlayDuringTransition = OverlayClip(clip),
+            clipInOverlayDuringTransition = TuckClip(clip),
         )
     }
 }
@@ -139,6 +141,39 @@ fun Modifier.floating(on: Boolean = true): Modifier {
     val c = LocalShared.current ?: return this
     return with(c.st) { this@floating.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f, renderInOverlay = { isTransitionActive && !Opening.paging && !Opening.sub }) }
 }
+
+/**
+ * What a flying container is clipped to: its own rounded shape and, while it settles back into a list, the list's top edge, so it slips under the
+ * title and tabs the way an item scrolling up does, instead of riding over them. (Opening a page is not clipped: it grows to fill the screen.)
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+private class TuckClip(private val shape: androidx.compose.ui.graphics.Shape) : SharedTransitionScope.OverlayClip {
+    override fun getClipPath(
+        sharedContentState: SharedTransitionScope.SharedContentState, bounds: Rect,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Path? {
+        val outline = shape.createOutline(bounds.size, layoutDirection, density) as androidx.compose.ui.graphics.Outline.Rounded
+        val own = androidx.compose.ui.graphics.Path().apply { addRoundRect(outline.roundRect.translate(bounds.topLeft)) }
+        if (Opening.clipTop <= 0f || Opening.paging || Opening.sub) return own
+        // the cut eases in as the page shrinks (none while it still fills the screen, the whole edge by the time it is a tile)
+        val h = Opening.screenH
+        val ease = if (h > 0f) ((1f - bounds.height / h) * 1.5f).coerceIn(0f, 1f) else 1f
+        val top = Opening.clipTop * ease
+        if (top <= 0f) return own
+        val below = androidx.compose.ui.graphics.Path().apply { addRect(Rect(-100000f, top, 100000f, 100000f)) }
+        return androidx.compose.ui.graphics.Path.combine(androidx.compose.ui.graphics.PathOperation.Intersect, own, below)
+    }
+}
+
+/**
+ * For a note page's bottom bar: while a card of ANOTHER note is flying (a related note settling back into this page, say), the bar is drawn above it,
+ * the way the Home bar and buttons are, so the card passes under it instead of over it. When it is this page's own note that flies, the bar stays
+ * inside the page with the rest of it, uncovered as the container grows.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.aboveOtherFlights(ctx: SharedCtx, ownNoteId: String): Modifier =
+    with(ctx.st) { renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f, renderInOverlay = { Opening.cardFlight && (Opening.live["card-$ownNoteId"] ?: 0) < 2 }) }
 
 /** The transition scope of the screen showing right now, so any card that opens a note can be a container without it being passed down. */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -178,6 +213,10 @@ fun Modifier.keyContainer(key: String, radius: Dp = 28.dp, reveal: Boolean = fal
  * the way the Material reference shows. [press] is called just before the note opens; [clear] when the grid is back.
  */
 object Opening {
+    /** Where the list under a screen's title begins (its top edge, in screen pixels), or 0 when there is none to tuck under. */
+    var clipTop by androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** The screen's height in pixels, so the tuck can ease in as a page shrinks rather than cutting its top at once. */
+    var screenH = 0f
     var id by androidx.compose.runtime.mutableStateOf<String?>(null)
     /** True while a note or a canvas is showing over the tabs. */
     var paging by androidx.compose.runtime.mutableStateOf(false)
