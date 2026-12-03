@@ -83,6 +83,12 @@ android {
     }
 }
 
+// Kotlin 2.3.0 fails on this task in minified builds when a library ships Java 25 class files (KT-83266).
+// It only affects Compose lines in stack traces; R8's mapping.txt is still written.
+composeCompiler {
+    includeComposeMappingFile.set(false)
+}
+
 dependencies {
     val compose = "1.13.0-beta02"
     implementation("androidx.activity:activity-compose:1.11.0")
