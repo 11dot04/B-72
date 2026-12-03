@@ -36,8 +36,16 @@ The newest version is on top. The release workflow uses the section for the tag 
 
 **Editor and transitions**
 - The note editor now uses Compose's state-based text field, so a keyboard (Gboard's clipboard, stickers, GIFs) can send a picture straight into a note; it arrives as a photo. Formatting, lists, numbering and the @ helpers run the same rules as before.
-- A tile settling back into Artifacts or Screens now slips under the title and tabs instead of riding over or showing through them; opening a related note no longer shows two toolbars at once.
+- Lists and the canvas now blur progressively toward the top edge (the mirror of the bottom), and the canvas puts a soft wash of its ground colour under the title, so cards sliding up beneath it do not clash with it.
+- A page settling back into a list is now clipped to the list's top edge, easing in as it shrinks, so it slips under the title and tabs of Artifacts and Screens like a scrolling item instead of riding over them.
+- Settling back is quicker (a critically damped spring that is home in about a quarter of a second), so a tile is over before it can ride across the title and tabs.
+- On a canvas, a card flying into its note keeps its tilt and its place in the stack: the other cards join it in the overlay in their own order, so it no longer lands on top of them and then slips behind and tilts a moment later.
+- On a note page, the bottom bar is drawn above a related note settling back into the page (as the Home bar is above a tile), so the card passes under it instead of covering it.
+- The Artifacts header floats with the chrome, like the Screens one; opening a related note no longer shows two toolbars at once.
 - Canvas cards go back to a sans title (the serif was an experiment that crowded the preview).
+
+**Search**
+- Search ignores Latin accents (café finds cafe and the other way round), tolerates a slip in longer words (itinerery finds itinerary), and ranks what it finds: a word in the title first, then tags, then whole words in the text. Devanagari and other scripts are left as they are.
 
 ## 1.0.0
 
