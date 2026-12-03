@@ -61,6 +61,10 @@ jobs:
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
         run: gradle :app:assembleDebug :app:assembleRelease --stacktrace
 
+      # the 30 largest files in the release APK: columns are real size, method, size in the APK, ..., name
+      - name: What is inside the release APK
+        run: unzip -lv app/build/outputs/apk/release/app-release.apk | awk 'NF==8 && $1 ~ /^[0-9]+$/' | sort -k3,3nr | head -30
+
       - uses: actions/upload-artifact@v4
         with:
           name: b72-debug-apk
