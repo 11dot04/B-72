@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.translate
 
 /** The two scopes a shared element needs: the transition layout and the screen currently visible in it. */
 @OptIn(ExperimentalSharedTransitionApi::class)
