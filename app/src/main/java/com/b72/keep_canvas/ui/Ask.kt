@@ -54,7 +54,7 @@ fun AskSheet(repo: Repo, question: String, onOpen: (String) -> Unit, onClose: ()
     LaunchedEffect(question) {
         val all = repo.loaded?.library?.notes.orEmpty()
         val words = question.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }
-        val byWords = all.map { n -> n to words.count { it in n.searchText() } }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
+        val byWords = all.map { n -> n to words.count { com.b72.keep_canvas.data.fold(it) in n.searchText() } }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
         val src = (repo.similar(question, 4) + byWords).distinctBy { it.id }.take(4)
         sources = src
         if (src.isEmpty()) { answer = "I couldn't find any notes about that."; return@LaunchedEffect }

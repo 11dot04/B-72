@@ -128,7 +128,7 @@ class AtHelper(
                     val words = s.query.lowercase().split(Regex("\\W+")).filter { it.length > 2 }
                     val hits = withContext(Dispatchers.Default) {
                         notes().filter { it.id != selfId && it.title.isNotBlank() }
-                            .map { n -> val t = n.searchText().lowercase(); n to words.count { it in t } + (if (words.any { it in n.title.lowercase() }) 2 else 0) }
+                            .map { n -> val t = n.searchText().lowercase(); n to words.count { com.b72.keep_canvas.data.fold(it) in t } + (if (words.any { com.b72.keep_canvas.data.fold(it) in com.b72.keep_canvas.data.fold(n.title) }) 2 else 0) }
                             .filter { it.second > 0 }.sortedByDescending { it.second }.take(3).map { it.first }
                     }
                     s.options = hits.map { AtOption(it.title, it.blocks.firstNotNullOfOrNull { b -> b.body.takeIf { x -> x.isNotBlank() } }.orEmpty().replace('\n', ' ').take(70), "[[${it.title}]]") }

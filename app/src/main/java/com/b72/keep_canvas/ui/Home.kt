@@ -118,6 +118,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.AutoAwesome
 import com.b72.keep_canvas.data.matchesQuery
+import com.b72.keep_canvas.data.searchScore
 import com.b72.keep_canvas.data.searchText
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -212,7 +213,8 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
     // notes that are only a song, book, film, recipe or link live in the Library tab (a search still finds them)
     val l = loaded?.library?.notes.orEmpty().filter { test(it) && (q.isBlank() && !it.isLibrary && !(filter == "All" && it.starred) || q.isNotBlank() && matchesQuery(texts[it.id].orEmpty(), q)) }
     val extra = if (q.isBlank()) emptyList() else meaning.filter { m -> test(m) && l.none { it.id == m.id } }
-    when (sort) {
+    // while searching, the best answers come first (a word in the title before one buried in the text); otherwise the chosen order
+    if (q.isNotBlank()) l.asReversed().sortedByDescending { searchScore(it, texts[it.id].orEmpty(), q) } + extra else when (sort) {
       1 -> l + extra
       2 -> l.sortedByDescending { it.edited } + extra
       3 -> l.sortedBy { it.title.ifBlank { it.snippet() }.lowercase() } + extra
