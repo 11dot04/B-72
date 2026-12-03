@@ -13,3 +13,5 @@
 # MediaPipe refers to these (profiling, graph templates) but its library does not ship them; the text embedder does not use either
 -dontwarn com.google.mediapipe.proto.CalculatorProfileProto$CalculatorProfile
 -dontwarn com.google.mediapipe.proto.GraphTemplateProto$CalculatorGraphTemplate
+# MediaPipe logs through Flogger, which finds its caller by class name on the stack; renaming it breaks the embedder (silently, as Brain catches it)
+-keep class com.google.common.flogger.** { *; }
