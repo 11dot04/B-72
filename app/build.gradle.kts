@@ -20,6 +20,9 @@ android {
         targetSdk = 36
         versionCode = 100    // above the Flutter build's, so the update is accepted
         versionName = "1.0.0"
+        // phones only need 64-bit ARM; leaving the other architectures out keeps their native libraries out of the APK
+        ndk { abiFilters += "arm64-v8a" }
+        manifestPlaceholders["appLabel"] = "B-72"
         // free key from themoviedb.org, stored as the TMDB_KEY repository secret; empty is fine
         buildConfigField("String", "TMDB_KEY", "\"${System.getenv("TMDB_KEY") ?: ""}\"")
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${System.getenv("SPOTIFY_CLIENT_ID") ?: ""}\"")
@@ -52,6 +55,11 @@ android {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = project.hasProperty("minify")
             isShrinkResources = project.hasProperty("minify")
+            // -PtestCopy builds a separate app that installs beside the real one and cannot touch its data
+            if (project.hasProperty("testCopy")) {
+                applicationIdSuffix = ".r8test"
+                manifestPlaceholders["appLabel"] = "B-72 test"
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
