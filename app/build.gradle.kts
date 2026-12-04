@@ -16,7 +16,7 @@ android {
 
     defaultConfig {
         applicationId = "com.b72.keep_canvas"
-        minSdk = 26          // variable fonts need 26
+        minSdk = 28          // variable fonts need 26
         targetSdk = 36
         versionCode = 100    // above the Flutter build's, so the update is accepted
         versionName = "1.0.0"
