@@ -55,7 +55,9 @@ import com.b72.keep_canvas.data.Kind
 import com.b72.keep_canvas.data.RECORD_KINDS
 import com.b72.keep_canvas.data.dbl
 import com.b72.keep_canvas.data.pairs
-import com.b72.keep_canvas.data.parsePoster
+import com.b72.keep_canvas.data.posterFor
+import com.b72.keep_canvas.ui.SwissSheet
+import com.b72.keep_canvas.ui.swissPlan
 import com.b72.keep_canvas.data.recAspect
 import com.b72.keep_canvas.data.recSub
 import com.b72.keep_canvas.data.seedOf
@@ -136,16 +138,8 @@ fun lay(b: Block, wFrac: Float, s: Scale): Lay {
                     return Lay(base + (show + (if (hidden > 0) 1 else 0)) * rowH, rows = show, hidden = hidden)
                 }
                 else -> {
-                    val p = parsePoster(b.title, b.body)
-                    val nf = p.facts.size
-                    val headH = if (p.head.isEmpty()) 0f else s.h(p.head, s.head(u * .095f, Color.Black), inner, 3) + u * .02f
-                    val h = frame + u * .065f + headH +
-                        (if (p.big == null) 0f else u * .03f + u * .04f + u * .2f) +
-                        (if (nf == 0) 0f else u * .03f + ((nf + 1) / 2) * u * .14f) +
-                        (if (p.rows.isEmpty()) 0f else u * .03f + p.rows.size * u * .07f) +
-                        (if (p.rest.isEmpty()) 0f else u * .03f + s.h(p.rest, s.serif(u * .04f, Color.Black, true, 1.3f), inner, 4)) +
-                        u * .07f
-                    return Lay(min(h, wpx * 1.5f))
+                    val plan = swissPlan(b.id, posterFor(b.title, b), b.title, wpx - 2 * o, s.d, s.tm, tight = true)
+                    return Lay(min(plan.height + 2 * o, wpx * 1.6f))
                 }
             }
         }
@@ -305,6 +299,15 @@ private fun RecFace(b: Block, s: Scale, t: Tones) {
 @Composable
 private fun TplFace(b: Block, l: Lay, s: Scale, t: Tones) {
     val u = s.u
+    if (b.kind == Kind.Poster) {
+        val w = s.cw * cardWidth(b, false) - 2 * u * .012f
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)) {
+                SwissSheet(remember(b, w, s) { swissPlan(b.id, posterFor(b.title, b), b.title, w, s.d, s.tm, tight = true) })
+            }
+        }
+        return
+    }
     val (bg, fg) = when (b.kind) {
         Kind.Quote -> t.primary to t.onPrimary
         Kind.Stat, Kind.Info -> t.pick(b.id)
@@ -337,67 +340,8 @@ private fun TplFace(b: Block, l: Lay, s: Scale, t: Tones) {
                     }
                     if (l.hidden > 0) Box(Modifier.height(s.dp(u * .1f)), contentAlignment = Alignment.CenterStart) { Text("+${l.hidden} more", style = s.caps(u * .03f, fg.copy(alpha = .66f))) }
                 }
-                else -> Zine(b, s, t, fg)
+                else -> {}
             }
         }
-    }
-}
-
-@Composable
-private fun Zine(b: Block, s: Scale, t: Tones, ink: Color) {
-    val u = s.u
-    val hair = ink.copy(alpha = .3f)
-    val p = remember(b.title, b.body) { parsePoster(b.title, b.body) }
-    val no = "№ ${(b.title.length * 7 + b.body.length) % 90 + 10}"
-    val n = p.facts.size + (if (p.big == null) 0 else 1)
-    fun micro(x: String) = x.uppercase()
-    Row(Modifier.fillMaxWidth().height(s.dp(u * .045f)), verticalAlignment = Alignment.CenterVertically) {
-        Text(no, style = s.caps(u * .026f, ink.copy(alpha = .7f)), modifier = Modifier.weight(1f))
-        Text(micro(p.facts.firstOrNull()?.label ?: "Note"), maxLines = 1, style = s.caps(u * .026f, ink.copy(alpha = .7f)))
-    }
-    HorizontalDivider(color = hair)
-    Spacer(Modifier.height(s.dp(u * .02f)))
-    if (p.head.isNotEmpty()) {
-        Text(p.head, maxLines = 3, overflow = TextOverflow.Ellipsis, style = s.head(u * .095f, ink))
-        Spacer(Modifier.height(s.dp(u * .02f)))
-    }
-    p.big?.let {
-        Spacer(Modifier.height(s.dp(u * .03f)))
-        Text(micro(it.label), maxLines = 1, style = s.caps(u * .026f, ink.copy(alpha = .7f)))
-        Text(it.value, maxLines = 1, softWrap = false, style = s.serif(u * .17f, t.tc, false, 1f).copy(fontWeight = FontWeight.Black), modifier = Modifier.height(s.dp(u * .2f)))
-    }
-    if (p.facts.isNotEmpty()) {
-        Spacer(Modifier.height(s.dp(u * .03f)))
-        p.facts.chunked(2).forEachIndexed { r, pair ->
-            Row(Modifier.fillMaxWidth()) {
-                pair.forEachIndexed { c, f ->
-                    Column(Modifier.weight(1f).height(s.dp(u * .14f)).padding(end = s.dp(u * .02f))) {
-                        HorizontalDivider(color = hair)
-                        Text("${(r * 2 + c + 1).toString().padStart(2, '0')} · ${f.label.uppercase()}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = s.caps(u * .024f, ink.copy(alpha = .6f)), modifier = Modifier.padding(top = s.dp(u * .012f)))
-                        Text(f.value, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(fontSize = s.sp(u * .04f), lineHeight = s.sp(u * .048f), fontWeight = FontWeight.SemiBold, color = ink))
-                    }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-    if (p.rows.isNotEmpty()) {
-        Spacer(Modifier.height(s.dp(u * .03f)))
-        for ((lab, v) in p.rows) {
-            Row(Modifier.fillMaxWidth().height(s.dp(u * .07f - 1f)), verticalAlignment = Alignment.CenterVertically) {
-                Text(lab, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = s.sp(u * .03f), color = ink.copy(alpha = .82f)), modifier = Modifier.weight(1f))
-                Text(v, maxLines = 1, style = TextStyle(fontSize = s.sp(u * .038f), fontWeight = FontWeight.Bold, color = ink))
-            }
-            HorizontalDivider(color = hair)
-        }
-    }
-    if (p.rest.isNotEmpty()) {
-        Spacer(Modifier.height(s.dp(u * .03f)))
-        Text(p.rest, maxLines = 4, overflow = TextOverflow.Ellipsis, style = s.serif(u * .04f, ink.copy(alpha = .86f), true, 1.3f))
-    }
-    Spacer(Modifier.height(s.dp(u * .03f)))
-    Row(Modifier.fillMaxWidth().height(s.dp(u * .04f))) {
-        Text("B-72", style = s.caps(u * .026f, ink.copy(alpha = .7f)), modifier = Modifier.weight(1f))
-        Text("$n ${if (n == 1) "fact" else "facts"}".uppercase(), style = s.caps(u * .026f, ink.copy(alpha = .7f)))
     }
 }
