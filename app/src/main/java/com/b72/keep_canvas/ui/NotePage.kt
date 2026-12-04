@@ -173,6 +173,8 @@ fun NotePage(
     val tint = UiPrefs.duotone.value == 1
     var viewer by remember { mutableStateOf<Int?>(null) }
     var editTitle by remember { mutableStateOf(false) }
+    // a new note opened straight on an add card (a drawing, a quote) must not also put the cursor in the text behind it
+    val openedOnCard = remember(note.id) { addFirst != null }
     var rich by remember { mutableStateOf<RichState?>(null) }
     var ready by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -286,7 +288,7 @@ fun NotePage(
                     val linked = rememberLinked(b.body, allNotes, pal.primary, onOpenNote)
                     Box(Modifier.padding(end = barRoom)) { InlineBody(
                         b.body, b.str("spans").orEmpty(), (b.dbl("indent") ?: 0.0) > 0 || layoutId == "script", if (ti == 0) "Note" else "", pal, linked,
-                        focus = autoFocus && ti == 0 && b.body.isEmpty() && !hasList, onRich = { rich = it },
+                        focus = autoFocus && !openedOnCard && ti == 0 && b.body.isEmpty() && !hasList, onRich = { rich = it },
                         serif = layoutId == "script" || layoutId == "ledger", numbered = layoutId == "ledger", compact = compact, onCaret = { caret = it }, helper = at,
                     ) { t, sp, ind -> onRich(b.id, t, sp, ind) } }
                 }

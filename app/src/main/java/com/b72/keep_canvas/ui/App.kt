@@ -182,7 +182,16 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                     allNotes = loaded?.library?.notes.orEmpty(),
                     onSmart = { on ->
                         repo.setSmart(note.id, on)
-                        if (on && !com.b72.keep_canvas.data.Assistant.installed) android.widget.Toast.makeText(ctx, "Smart layout is on. Install the assistant for deeper extraction.", android.widget.Toast.LENGTH_LONG).show()
+                        if (on) scope.launch {
+                            val words = note.blocks.filter { it.kind == com.b72.keep_canvas.data.Kind.Text }.joinToString("\n") { it.body }
+                            val hits = com.b72.keep_canvas.data.Entities.find(words)
+                            val said = when {
+                                hits == null -> "ML Kit failed: ${com.b72.keep_canvas.data.Entities.problem}"
+                                hits.isEmpty() -> "ML Kit found nothing"
+                                else -> "ML Kit: " + hits.joinToString { "${it.kind} = ${it.text}" }
+                            }
+                            android.widget.Toast.makeText(ctx, said.take(120), android.widget.Toast.LENGTH_LONG).show()
+                        }
                     },
                     onAppend = { repo.appendText(note.id, it) },
                     onInsert = { label, lines -> repo.appendSection(note.id, label, lines) },

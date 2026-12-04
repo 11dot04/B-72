@@ -110,7 +110,7 @@ private val names = HashMap<String, String>()
 private val aiTick = androidx.compose.runtime.mutableIntStateOf(0)
 
 /** Stamps are the artifacts a photo with no single subject becomes; everything else is a cut-out sticker. */
-private fun isStamp(path: String) = path.substringAfterLast('/').startsWith("st_")
+private fun isStamp(path: String) = com.b72.keep_canvas.data.isStampFile(path.substringAfterLast('/'))
 
 /** What the thing is, from the on-device labeller (nothing leaves the phone): its best label, or a plain word for what it is. */
 private suspend fun nameOf(ctx: android.content.Context, path: String): String {
