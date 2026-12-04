@@ -58,7 +58,8 @@ object Entities {
             problem = null
             out.take(10)
         } catch (e: Throwable) {
-            problem = "${e.javaClass.simpleName} ${e.message.orEmpty()}"
+            // the whole chain with where each step was thrown: a start-up error says nothing without its cause
+            problem = generateSequence(e) { it.cause }.take(5).joinToString("\ncaused by ") { c -> "$c" + c.stackTrace.take(6).joinToString("") { "\n  at $it" } }
             retryAt = System.currentTimeMillis() + 10 * 60_000L
             null
         }
