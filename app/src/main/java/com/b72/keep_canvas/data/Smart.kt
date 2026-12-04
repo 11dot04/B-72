@@ -158,19 +158,23 @@ fun looksStructured(body: String): String? {
     }
 }
 
-/** What ML Kit found in the words (a date said as "tomorrow at 8", an address, a flight, a parcel) added as facts the plain readers did not have. */
+/**
+ * What ML Kit found in the words (a date said as "tomorrow at 8", an address, a flight, a parcel) takes the place of the plain readers'
+ * guesses of the same kind. A line the writer labelled themselves ("Where: the back gate") is left as written.
+ */
 private fun Poster.withEntities(b: Block): Poster {
     val es = b.entities()
     if (es.isEmpty() || rows.size >= 2) return this
-    val have = (facts + listOfNotNull(big)).map { it.label.lowercase() }.toMutableSet()
-    val add = ArrayList<Fact>()
-    for (e in es) {
-        if (e.kind.lowercase() in have || facts.any { it.value.contains(e.text, true) }) continue
-        have.add(e.kind.lowercase()); add.add(Fact(e.kind, e.text))
+    val written = b.body.lines().mapNotNull { KV.find(it.replaceFirst(Regex("""^\s*(?:[-•*>]+|\d+[.)])\s+"""), ""))?.groupValues?.get(1)?.trim()?.lowercase() }.toSet()
+    val found = es.groupBy { it.kind }.filterKeys { it.lowercase() !in written }.map { (kind, hits) ->
+        Fact(kind, if (kind == "When") hits.take(3).joinToString(" · ") { it.text } else hits.first().text)
     }
-    if (add.isEmpty()) return this
+    if (found.isEmpty()) return this
+    val replaced = found.map { it.label.lowercase() }.toSet()
+    // a guess goes when ML Kit has the same kind, or has read the same words as something else (a parcel number taken for a phone)
+    val kept = facts.filter { f -> f.label.lowercase() in written || (f.label.lowercase() !in replaced && found.none { it.value.contains(f.value, true) }) }
     val order = listOf("Where", "When", "Flight", "Tracking", "Link", "Email", "Phone")
-    return Poster(head, big, (facts + add).sortedBy { order.indexOf(it.label).let { i -> if (i < 0) 99 else i } }.take(8), rest, rows)
+    return Poster(head, big, (kept + found).sortedBy { order.indexOf(it.label).let { i -> if (i < 0) 99 else i } }.take(8), rest, rows)
 }
 
 /**
