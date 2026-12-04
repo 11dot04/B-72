@@ -26,6 +26,10 @@ object Entities {
     @Volatile private var ready = false
     @Volatile private var retryAt = 0L
 
+    /** Why the last search failed. */
+    @Volatile var problem: String? = null
+        private set
+
     /** The finds ([] when there are none), or null when the model could not be had right now. */
     suspend fun find(text: String): List<EntHit>? {
         val t = text.take(4000)
@@ -51,8 +55,10 @@ object Entities {
                     if (h != null && out.none { it.kind == h.kind && it.text.equals(h.text, true) }) out.add(h)
                 }
             }
+            problem = null
             out.take(10)
         } catch (e: Throwable) {
+            problem = "${e.javaClass.simpleName} ${e.message.orEmpty()}"
             retryAt = System.currentTimeMillis() + 10 * 60_000L
             null
         }

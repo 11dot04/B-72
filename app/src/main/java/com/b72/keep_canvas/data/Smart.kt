@@ -130,7 +130,11 @@ fun parsePoster(title: String, text: String): Poster {
     val ph = take(PHONE)
     if (ph != null && ph.count { it.isDigit() } >= 9) add("Phone", ph)
 
-    val lines = t.split('\n').map { it.replace(Regex("""\s+"""), " ").trim() }.filter { it.isNotEmpty() }.toMutableList()
+    // a line with words left over is shown as written, not with holes where the facts were; a line that was only a fact is dropped
+    val written = if (rows.size >= 2) other else keep
+    val left = t.split('\n')
+    val shown = if (left.size == written.size) written.zip(left).filter { (_, rest) -> rest.any { it.isLetterOrDigit() } }.map { it.first } else left
+    val lines = shown.map { it.replace(Regex("""\s+"""), " ").trim() }.filter { it.isNotEmpty() }.toMutableList()
     var head = title.trim()
     head = tidyHead(head)
 

@@ -112,7 +112,7 @@ Use only the evidence. If it is not enough to be sure, give the most general acc
     /** Names every artifact in [paths] that has not been named, one model load for the lot. [onEach] is told as each is done. */
     suspend fun run(ctx: Context, paths: List<String>, onEach: () -> Unit) = withContext(Dispatchers.Default) {
         load(ctx)
-        val todo = paths.filter { (cache[it]?.v != 2 || cache[it]?.facts?.any { f -> f.first.lowercase() in JUNK_LABELS } == true) && File(it).exists() && !File(it).name.startsWith("st_") }
+        val todo = paths.filter { (cache[it]?.v != 2 || cache[it]?.facts?.any { f -> f.first.lowercase() in JUNK_LABELS } == true) && File(it).exists() && !isStampFile(File(it).name) }
         if (todo.isEmpty() || !Assistant.installed) return@withContext
         val session = Assistant.open(ctx) ?: return@withContext
         try {
@@ -143,3 +143,6 @@ Use only the evidence. If it is not enough to be sure, give the most general acc
         } finally { session.close() }
     }
 }
+
+/** Stamp files are named "st_…"; a restored backup puts one or more number prefixes in front of that. */
+fun isStampFile(name: String): Boolean = Regex("""^(\d+_)*st_""").containsMatchIn(name)
