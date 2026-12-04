@@ -18,6 +18,10 @@ object InkText {
     private var recognizer: DigitalInkRecognizer? = null
     private var model: DigitalInkRecognitionModel? = null
 
+    /** Why the last download or reading failed, for the message after a drawing is kept. */
+    @Volatile var problem: String? = null
+        private set
+
     private fun model(): DigitalInkRecognitionModel? {
         model?.let { return it }
         val id = runCatching { DigitalInkRecognitionModelIdentifier.fromLanguageTag("en-US") }.getOrNull() ?: return null
@@ -30,7 +34,8 @@ object InkText {
         runCatching {
             val mgr = RemoteModelManager.getInstance()
             if (!mgr.isModelDownloaded(m).await()) withTimeout(60_000) { mgr.download(m, DownloadConditions.Builder().build()).await() }
-        }
+            problem = null
+        }.onFailure { problem = "model download: ${it.javaClass.simpleName} ${it.message.orEmpty()}" }
     }
 
     /** The words in the strokes (each a list of x to y points, in the order drawn), or null when they could not be read. */
@@ -38,7 +43,11 @@ object InkText {
         if (strokes.isEmpty()) return null
         val m = model() ?: return null
         return runCatching {
-            if (!RemoteModelManager.getInstance().isModelDownloaded(m).await()) return@runCatching null
+            if (!RemoteModelManager.getInstance().isModelDownloaded(m).await()) {
+                if (problem == null) problem = "model not downloaded yet"
+                return@runCatching null
+            }
+            problem = null
             val rec = recognizer ?: DigitalInkRecognition.getClient(DigitalInkRecognizerOptions.builder(m).build()).also { recognizer = it }
             val ink = Ink.builder()
             var t = 0L
@@ -49,6 +58,6 @@ object InkText {
                 t += 150
             }
             rec.recognize(ink.build()).await().candidates.firstOrNull()?.text?.trim()
-        }.getOrNull()
+        }.onFailure { problem = "reading: ${it.javaClass.simpleName} ${it.message.orEmpty()}" }.getOrNull()
     }
 }
