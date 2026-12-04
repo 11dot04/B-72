@@ -116,7 +116,7 @@ val LocalImageReceiver = androidx.compose.runtime.compositionLocalOf<(List<andro
 @Composable
 fun InlineBody(
     body: String, spans: String, indent: Boolean, placeholder: String, pal: NotePalette, linked: AnnotatedString, focus: Boolean,
-    onRich: (RichState?) -> Unit, serif: Boolean = false, numbered: Boolean = false, compact: Boolean = false, onCaret: (androidx.compose.ui.geometry.Rect) -> Unit = {}, helper: AtHelper? = null, onChange: (text: String, spans: String, indent: Boolean) -> Unit,
+    onRich: (RichState?) -> Unit, serif: Boolean = false, numbered: Boolean = false, compact: Boolean = false, onCaret: (androidx.compose.ui.geometry.Rect) -> Unit = {}, helper: AtHelper? = null, finds: List<com.b72.keep_canvas.data.EntHit> = emptyList(), onChange: (text: String, spans: String, indent: Boolean) -> Unit,
 ) {
     val st = remember { RichState(body, parseSpans(spans), indent) }
     Redraws("text")
@@ -128,6 +128,9 @@ fun InlineBody(
     val links = remember(linked) { linked.getLinkAnnotations(0, linked.length).isNotEmpty() }
     var editing by remember { mutableStateOf(!links) }
     var hadFocus by remember { mutableStateOf(false) }
+    // finds arrive a moment after the note opens: if nobody is typing here, show them as live text straight away
+    var wasLinked by remember { mutableStateOf(links) }
+    LaunchedEffect(links) { if (links && !wasLinked && !focused && body.isNotEmpty()) editing = false; if (!links) editing = true; wasLinked = links }
     val sig = st.tv.text + "\u0001" + spansToString(st.spans) + "\u0001" + st.indentOn
     val saved = body + "\u0001" + spans + "\u0001" + indent
     val latest by rememberUpdatedState(st)
@@ -157,7 +160,15 @@ fun InlineBody(
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
     var lay by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val style = if (st.indentOn) base.copy(textIndent = androidx.compose.ui.text.style.TextIndent(firstLine = 28.sp)) else base
-    val vt = remember(st) { richOutput(st, 18f) }
+    val findsNow by rememberUpdatedState(finds)
+    val markNow by rememberUpdatedState(findMark(pal.primary))
+    val vt = remember(st) {
+        val rich = richOutput(st, 18f)
+        androidx.compose.foundation.text.input.OutputTransformation {
+            with(rich) { transformOutput() }
+            for ((r, _) in findRanges(asCharSequence().toString(), findsNow)) addStyle(markNow, r.first, r.last + 1)
+        }
+    }
     val receiveImages = LocalImageReceiver.current
     // where the caret is on screen after each layout, so the page can keep it clear of the keyboard strip (the page does the scrolling, once, itself)
     val caretCb by rememberUpdatedState(onCaret)

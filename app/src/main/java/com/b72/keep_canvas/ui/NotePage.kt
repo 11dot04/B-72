@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.MoreVert
+import com.b72.keep_canvas.data.entities
 import com.b72.keep_canvas.data.trip
 import android.content.Intent
 import androidx.compose.foundation.layout.heightIn
@@ -285,11 +286,12 @@ fun NotePage(
                 // the formatting bar stands on the right edge while typing, so the words make room for it instead of running under it
                 val barRoom by androidx.compose.animation.core.animateDpAsState(if (rich != null) 0.dp else 0.dp, androidx.compose.animation.core.tween(260), label = "barRoom")
                 for ((ti, b) in tbs.withIndex()) {
-                    val linked = rememberLinked(b.body, allNotes, pal.primary, onOpenNote)
+                    val finds = remember(b.data["ent"]) { b.entities() }
+                    val linked = rememberLinked(b.body, allNotes, pal.primary, onOpenNote, finds)
                     Box(Modifier.padding(end = barRoom)) { InlineBody(
                         b.body, b.str("spans").orEmpty(), (b.dbl("indent") ?: 0.0) > 0 || layoutId == "script", if (ti == 0) "Note" else "", pal, linked,
                         focus = autoFocus && !openedOnCard && ti == 0 && b.body.isEmpty() && !hasList, onRich = { rich = it },
-                        serif = layoutId == "script" || layoutId == "ledger", numbered = layoutId == "ledger", compact = compact, onCaret = { caret = it }, helper = at,
+                        serif = layoutId == "script" || layoutId == "ledger", numbered = layoutId == "ledger", compact = compact, onCaret = { caret = it }, helper = at, finds = finds,
                     ) { t, sp, ind -> onRich(b.id, t, sp, ind) } }
                 }
                 if (tbs.isEmpty() && !hasList && note.blocks.none { it.kind == Kind.Poster }) InlineBody("", "", false, "Add a note", pal, androidx.compose.ui.text.AnnotatedString(""), focus = false, onRich = { rich = it }, serif = false, numbered = false, compact = compact) { t, sp, ind -> onRich("in_${note.id}", t, sp, ind) }
