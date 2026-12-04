@@ -18,3 +18,8 @@
 # ML Kit's model manager and digital ink rely on reflection that R8's full mode breaks
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_vision_digital_ink.** { *; }
+
+# ML Kit entity extraction: it has its own Random that refuses setSeed once it is built, and R8 folds the "built" flag so that it
+# refuses while still being built (ExceptionInInitializerError)
+-keep class * extends java.util.Random { *; }
+-keep class com.google.android.gms.internal.mlkit_entity_extraction.** { *; }
