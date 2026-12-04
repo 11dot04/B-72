@@ -15,3 +15,6 @@
 -dontwarn com.google.mediapipe.proto.GraphTemplateProto$CalculatorGraphTemplate
 # MediaPipe logs through Flogger, which finds its caller by class name on the stack; renaming it breaks the embedder (silently, as Brain catches it)
 -keep class com.google.common.flogger.** { *; }
+# ML Kit's model manager and digital ink rely on reflection that R8's full mode breaks
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_digital_ink.** { *; }
