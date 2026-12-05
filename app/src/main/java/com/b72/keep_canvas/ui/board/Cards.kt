@@ -303,7 +303,8 @@ private fun TplFace(b: Block, l: Lay, s: Scale, t: Tones) {
         val w = s.cw * cardWidth(b, false) - 2 * u * .012f
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)) {
-                SwissSheet(remember(b, w, s) { swissPlan(b.id, posterFor(b.title, b), b.title, w, s.d, s.tm, tight = true) })
+                // the same pairing the poster card had before: inverted tones from the canvas's own palette; the board rounds the corners
+                SwissSheet(remember(b, w, s) { swissPlan(b.id, posterFor(b.title, b), b.title, w, s.d, s.tm, tight = true) }, paper = t.onPc, ink = t.pc, accent = t.tc)
             }
         }
         return
