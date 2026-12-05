@@ -1,11 +1,14 @@
 @file:OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package com.b72.keep_canvas.ui
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.PointerEventPass
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.scaleOut
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.navigation3.ui.NavDisplay
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
@@ -46,9 +49,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -66,65 +67,64 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     LaunchedEffect(unread) { if (unread > 0) repo.prepare() }
     // what to offer straight away on a new note (a photo picker, a quote box…)
     var addFirst by remember { mutableStateOf<String?>(null) }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
-    // the tag whose canvas is showing; a note opened from it returns here
-    var board by rememberSaveable { mutableStateOf<String?>(null) }
+    // where we are, as Navigation 3 keeps it: the tabs, perhaps a canvas, then the note pages one on another
+    val stack = rememberSaveable(saver = androidx.compose.runtime.saveable.listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<Screen>, String>(
+        save = { list -> list.map { it.encode() } },
+        restore = { saved -> androidx.compose.runtime.mutableStateListOf<Screen>().apply { addAll(saved.map(::screenOf)) } },
+    )) { androidx.compose.runtime.mutableStateListOf<Screen>(Screen.Root) }
     // 0 notes, 1 canvas, 2 library, 3 artifacts: the top-level places in the floating bar
     var tab by UiPrefs.tab
     androidx.compose.runtime.LaunchedEffect(tab) { if (tab != 2) LibraryPos.reset() }
-    // when the screen was last touched: a page that is still shrinking back into its tile when this changes has been interrupted (a swipe, say)
-    var lastTouch by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     // a note just started from the + menu opens on its page with the cursor in it
     var draft by remember { mutableStateOf<String?>(null) }
-    fun leave() {
-        open?.let { repo.discardIfEmpty(it); if (com.b72.keep_canvas.data.Cloud.readMode(ctx) == 1) repo.readNow(it) }
-        draft = null; open = null
+    // whatever leaves the stack, by whichever route: a note left blank is discarded
+    fun tidy(gone: List<Screen>) {
+        gone.filterIsInstance<Screen.Page>().forEach { page ->
+            repo.discardIfEmpty(page.id)
+            if (com.b72.keep_canvas.data.Cloud.readMode(ctx) == 1) repo.readNow(page.id)
+            if (draft == page.id) draft = null
+        }
     }
+    fun back() = tidy(stack.pop())
+    fun closeAll() = tidy(stack.toRoot())
+    fun show(id: String) = tidy(stack.openNote(id))
+    fun canvas(tag: String) = tidy(stack.openCanvas(tag))
     // a note started from a + button is not opened: it is a card holding only what was asked for, and when it is kept it lands in the list as a tile
     var cardFor by remember { mutableStateOf<Pair<String, String>?>(null) }
     fun begin(kind: Kind, tag: String?) {
-        if (kind == Kind.Checklist) { val id = repo.newDraft(kind, tag); draft = id; open = id }
-        else { val id = repo.newDraft(Kind.Text, tag); draft = id; open = id; addFirst = when (kind) { Kind.Photo -> "photo"; Kind.Quote -> "quote"; Kind.Link -> "link"; Kind.Film -> "film"; Kind.Book -> "book"; Kind.Track -> "track"; Kind.Recipe -> "recipe"; Kind.Audio -> "audio"; Kind.Drawing -> "draw"; else -> null } }
+        if (kind == Kind.Checklist) { val id = repo.newDraft(kind, tag); draft = id; show(id) }
+        else { val id = repo.newDraft(Kind.Text, tag); draft = id; show(id); addFirst = when (kind) { Kind.Photo -> "photo"; Kind.Quote -> "quote"; Kind.Link -> "link"; Kind.Film -> "film"; Kind.Book -> "book"; Kind.Track -> "track"; Kind.Recipe -> "recipe"; Kind.Audio -> "audio"; Kind.Drawing -> "draw"; else -> null } }
     }
     // something shared from another app opens a new note, ready to save
     LaunchedEffect(share, loaded != null) {
-        if (share != null && loaded != null) { scope.launch { val id = repo.addShare(share); open = id; board = null }; onShareHandled() }
+        if (share != null && loaded != null) { scope.launch { val id = repo.addShare(share); tidy(stack.openOnly(id)) }; onShareHandled() }
     }
     // a launcher shortcut starts a new note of one kind; a reminder notification opens its note
     LaunchedEffect(start) {
         if (start != null) {
             // a reminder for a note in another profile brings that profile up first
-            start.openId?.let { id -> repo.awaitLoaded(); repo.profileOf(id)?.takeIf { it != repo.profileId }?.let { repo.switchProfile(it) }; open = id; board = null }
+            start.openId?.let { id -> repo.awaitLoaded(); repo.profileOf(id)?.takeIf { it != repo.profileId }?.let { repo.switchProfile(it) }; tidy(stack.openOnly(id)) }
             start.newKind?.let { begin(it, null) }
-            start.tab?.let { tab = it; open = null; board = null }
+            start.tab?.let { tab = it; closeAll() }
             onLaunchHandled()
         }
     }
     // another profile: whatever was open belongs to the one being left
-    fun switchTo(id: String) { scope.launch { leave(); board = null; tab = 0; repo.switchProfile(id) } }
+    fun switchTo(id: String) { scope.launch { closeAll(); tab = 0; repo.switchProfile(id) } }
     val grid = rememberLazyStaggeredGridState()
     val snack = remember { androidx.compose.material3.SnackbarHostState() }
     val fx = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-    val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    BackHandler(tab != 0 && open == null && board == null) { tab = 0 }
-    androidx.compose.runtime.LaunchedEffect(open, board) { if (open == null && board == null) Opening.clear() }
-    // long after the page has landed, a tapped related card stops being a container, so it cannot fly again the next time its page is opened
-    androidx.compose.runtime.LaunchedEffect(open) { if (Opening.related != null) { kotlinx.coroutines.delay(1500); Opening.related = null } }
-    // predictive back: while the gesture is held the page shrinks and slides with the finger, as the system previews it; letting go closes it,
-    // and the container transform takes it from there
-    val backScope = androidx.compose.runtime.rememberCoroutineScope()
-    val backA = remember { androidx.compose.animation.core.Animatable(0f) }
-    var backEdge by remember { mutableStateOf(0) }
-    androidx.activity.compose.PredictiveBackHandler(open != null || board != null) { progress ->
-        try {
-            progress.collect { ev -> backA.snapTo(ev.progress * .5f); backEdge = ev.swipeEdge }
-            // on release the preview eases out while the container transform takes over: no snap, so no jolt
-            backScope.launch { backA.animateTo(0f, tween(320, easing = androidx.compose.animation.core.CubicBezierEasing(.2f, 0f, 0f, 1f))) }
-            if (open != null) leave() else board = null
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            backScope.launch { backA.animateTo(0f, tween(220)) }
-            throw e
+    // anything but the tabs is showing
+    val away = stack.size > 1
+    androidx.compose.runtime.LaunchedEffect(away) { if (!away) Opening.clear() }
+    // a related card stays a container only while its two pages sit one on the other (so back shrinks into it), and a moment beyond
+    androidx.compose.runtime.LaunchedEffect(stack.toList()) {
+        if (Opening.related.isNotEmpty()) {
+            kotlinx.coroutines.delay(900)
+            Opening.related.keys.toList().forEach { from ->
+                val at = stack.indexOf(Screen.Page(from))
+                if (at < 0 || stack.getOrNull(at + 1) != Opening.related[from]?.let { Screen.Page(it) }) Opening.related.remove(from)
+            }
         }
     }
 
@@ -133,107 +133,112 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     Redraws("app")
     InsightsOverlay()
     androidx.compose.runtime.LaunchedEffect(Unit) { Opening.warm = { wid -> notesNow.firstOrNull { it.id == wid }?.let { Warm.note(it) } } }
-    androidx.compose.runtime.SideEffect { Opening.paging = open != null || board != null }
+    androidx.compose.runtime.SideEffect { Opening.paging = away }
     Surface(color = MaterialTheme.colorScheme.surface) {
-      Box(Modifier.fillMaxSize().pointerInput(Unit) {
-          // every new touch is noted and never consumed
-          awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) lastTouch = System.nanoTime() } }
-      }) {
+      Box(Modifier.fillMaxSize()) {
         SharedTransitionLayout {
-            AnimatedContent(
-                targetState = open to board,
+            val st = this
+            NavDisplay(
+                backStack = stack,
+                modifier = Modifier.fillMaxSize(),
+                onBack = { back() },
                 // a note grows out of the card that opened it (container transform): the screen it leaves is held in place underneath, and the new one fades in over it
-                transitionSpec = { fadeIn(fx) togetherWith androidx.compose.animation.ExitTransition.None },
-                label = "screen",
-            ) { (id, tag) ->
-                val shared = SharedCtx(this@SharedTransitionLayout, this)
-                androidx.compose.runtime.CompositionLocalProvider(LocalShared provides shared) {
-                // a page leaving with no tile to shrink into (the list was scrolled, or another tab is showing) just fades, quickly, instead of lingering
-                val goneKey = id?.let { "card-$it" }
-                // touching the screen while the page is still on its way back (to swipe to the next item, say) lets it go at once, instead of riding along with the swipe
-                var exitedAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-                val leaving = transition.targetState == androidx.compose.animation.EnterExitState.PostExit
-                androidx.compose.runtime.LaunchedEffect(leaving) { if (leaving && exitedAt == 0L) exitedAt = System.nanoTime() }
-                val touched = exitedAt != 0L && lastTouch > exitedAt
-                // once the screen is touched the page goes within a few frames; otherwise it fades out a little after it has landed
-                val ghost by transition.animateFloat(transitionSpec = { if (touched) tween(60) else tween(150, delayMillis = 30) }, label = "ghost") { s ->
-                    // (one note opened from another is held solid underneath while the new one grows over it)
-                    if (s == androidx.compose.animation.EnterExitState.Visible || goneKey == null) 1f else if (touched) 0f else if ((Opening.live[goneKey] ?: 0) > 1 || (open != null && open != id)) 1f else 0f
-                }
-                androidx.compose.runtime.CompositionLocalProvider(LocalBackProgress provides { backA.value }) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = ghost }) {
-                val note = id?.let { wanted -> loaded?.library?.notes?.firstOrNull { it.id == wanted } }
-                val relatedOf by androidx.compose.runtime.produceState(emptyList<com.b72.keep_canvas.data.Note>(), note?.id, loaded?.library?.notes?.size) {
-                    value = note?.let { repo.related(it.id) }.orEmpty()
-                }
-                if (note != null) NotePage(note, shared, onBack = { leave() }, autoFocus = draft == note.id,
-                    onStar = { repo.toggleStar(note.id) }, onTitle = { repo.setTitle(note.id, it) },
-                    onRich = { b, t, sp, ind -> repo.setRich(note.id, b, t, sp, ind) }, onItems = { b, l -> repo.setItems(note.id, b, l) }, onEdit = {},
-                    repo = repo, addFirst = if (addFirst != null && draft == note.id) addFirst else null, onAddFirstDone = { addFirst = null },
-                    onLayout = { l -> repo.upsert(note.copy(layout = l)) }, onTag = { open = null; board = it },
-                    onDelete = {
-                        repo.delete(note.id)
-                        open = null
-                        scope.launch {
-                            val r = snack.showSnackbar("Note deleted", actionLabel = "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
-                            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) repo.restore(note.id)
+                transitionSpec = { fadeIn(fx) togetherWith ExitTransition.KeepUntilTransitionsFinished },
+                // going back, what is underneath is already there; the page's frame fades off it while its card flies home
+                popTransitionSpec = { EnterTransition.None togetherWith fadeOut(tween(150, delayMillis = 30)) },
+                // while the back gesture is held, the same, driven by the finger
+                predictivePopTransitionSpec = { _ -> EnterTransition.None togetherWith (fadeOut() + scaleOut(targetScale = .9f)) },
+                entryProvider = { screen ->
+                    NavEntry(screen) {
+                        val av = LocalNavAnimatedContentScope.current
+                        val shared = SharedCtx(st, av)
+                        // read here, not outside: an entry is kept while it is on the stack
+                        val loaded = repo.loaded
+                        androidx.compose.runtime.CompositionLocalProvider(LocalShared provides shared) {
+                            when (screen) {
+                                is Screen.Page -> {
+                                    val note = loaded?.library?.notes?.firstOrNull { it.id == screen.id }
+                                    val leaving = av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit
+                                    // a note that is no longer there (restored state, another profile) does not leave a blank page behind
+                                    LaunchedEffect(loaded != null && note == null) {
+                                        if (loaded != null && note == null) { kotlinx.coroutines.delay(600); stack.remove(screen) }
+                                    }
+                                    val relatedOf by androidx.compose.runtime.produceState(emptyList<com.b72.keep_canvas.data.Note>(), note?.id, loaded?.library?.notes?.size) {
+                                        value = note?.let { repo.related(it.id) }.orEmpty()
+                                    }
+                                    if (note != null) NotePage(note, shared, onBack = { back() }, autoFocus = draft == note.id,
+                                        onStar = { repo.toggleStar(note.id) }, onTitle = { repo.setTitle(note.id, it) },
+                                        onRich = { b, t, sp, ind -> repo.setRich(note.id, b, t, sp, ind) }, onItems = { b, l -> repo.setItems(note.id, b, l) }, onEdit = {},
+                                        repo = repo, addFirst = if (addFirst != null && draft == note.id) addFirst else null, onAddFirstDone = { addFirst = null },
+                                        onLayout = { l -> repo.upsert(note.copy(layout = l)) }, onTag = { canvas(it) },
+                                        onDelete = {
+                                            repo.delete(note.id)
+                                            stack.remove(screen)
+                                            scope.launch {
+                                                val r = snack.showSnackbar("Note deleted", actionLabel = "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long)
+                                                if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) repo.restore(note.id)
+                                            }
+                                        },
+                                        onToggle = { b, i -> repo.toggleItem(note.id, b, i) },
+                                        onSetData = { b, k, v -> repo.setData(note.id, b, k, kotlinx.serialization.json.JsonPrimitive(v)) },
+                                        related = relatedOf,
+                                        allNotes = loaded?.library?.notes.orEmpty(),
+                                        onSmart = { on ->
+                                            repo.setSmart(note.id, on)
+                                            if (on && !com.b72.keep_canvas.data.Assistant.installed) android.widget.Toast.makeText(ctx, "Smart layout is on. Install the assistant for deeper extraction.", android.widget.Toast.LENGTH_LONG).show()
+                                        },
+                                        onAppend = { repo.appendText(note.id, it) },
+                                        onInsert = { label, lines -> repo.appendSection(note.id, label, lines) },
+                                        onAddTag = { t -> repo.upsert(note.copy(tags = (note.tags + t).distinct())) },
+                                        onRemoveTag = { t -> repo.upsert(note.copy(tags = note.tags - t)) },
+                                        onOpenNote = { show(it) },
+                                        // going from one note to another: the page being left drops its bar at once, so two bars are never on screen over each other
+                                        hideBar = leaving && stack.lastOrNull().let { it is Screen.Page && it != screen },
+                                        onColor = { c -> repo.upsert(note.copy(color = c)) },
+                                        onRemind = { at ->
+                                            repo.upsert(note.copy(remind = at))
+                                            if (at > 0) { com.b72.keep_canvas.data.Reminders.schedule(ctx.applicationContext, note.id, note.title, at); com.b72.keep_canvas.data.Reminders.askExactOnce(ctx) }
+                                            else com.b72.keep_canvas.data.Reminders.cancel(ctx.applicationContext, note.id)
+                                        },
+                                    )
+                                }
+                                is Screen.Canvas -> BoardScreen(
+                                    repo, loaded, screen.tag,
+                                    onBack = { back() }, onOpen = { show(it) },
+                                    onAdd = { begin(Kind.Text, screen.tag) },
+                                    onStickers = { closeAll(); tab = 3 },
+                                )
+                                Screen.Root -> {
+                                    BackHandler(tab != 0 && stack.size == 1) { tab = 0 }
+                                    AnimatedContent(
+                                        targetState = tab,
+                                        // Material's fade through: what leaves is gone first, then what arrives fades in and settles up from a touch smaller, so two tabs are never on screen together
+                                        transitionSpec = {
+                                            (fadeIn(tween(210, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) +
+                                                androidx.compose.animation.scaleIn(tween(300, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing), initialScale = .94f)) togetherWith
+                                                fadeOut(tween(90, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                                        },
+                                        label = "tabs",
+                                    ) { t -> when (t) {
+                                        1 -> CanvasHub(loaded, onRename = { a, b -> repo.renameTag(a, b) }) { canvas(it) }
+                                        2 -> LibraryScreen(loaded, { show(it) }, onAdd = { begin(it, null) })
+                                        4 -> ShotsScreen()
+                                        3 -> StickersScreen(repo, loaded, onBack = { tab = 0 }, onCanvas = { canvas(it) })
+                                        else -> androidx.compose.runtime.key(repo.profileId) { HomeScreen(repo, loaded, grid, shared,
+                                            onSwitchProfile = { switchTo(it) }, onNewProfile = { n, h -> scope.launch { closeAll(); tab = 0; repo.addProfile(n, h) } }, onDeleteProfile = { scope.launch { closeAll(); repo.removeProfile(it) } }, onOpen = { show(it) }, onAdd = { begin(it, null) }, onTag = { canvas(it) }, tab = tab, onTab = { tab = it },
+                                            onMatch = { title, tag -> val id = repo.newDraft(Kind.Text, tag); repo.setTitle(id, title); draft = id; show(id) }) }
+                                    } }
+                                }
+                            }
                         }
-                    },
-                    onToggle = { b, i -> repo.toggleItem(note.id, b, i) },
-                    onSetData = { b, k, v -> repo.setData(note.id, b, k, kotlinx.serialization.json.JsonPrimitive(v)) },
-                    related = relatedOf,
-                    allNotes = loaded?.library?.notes.orEmpty(),
-                    onSmart = { on ->
-                        repo.setSmart(note.id, on)
-                        if (on && !com.b72.keep_canvas.data.Assistant.installed) android.widget.Toast.makeText(ctx, "Smart layout is on. Install the assistant for deeper extraction.", android.widget.Toast.LENGTH_LONG).show()
-                    },
-                    onAppend = { repo.appendText(note.id, it) },
-                    onInsert = { label, lines -> repo.appendSection(note.id, label, lines) },
-                    onAddTag = { t -> repo.upsert(note.copy(tags = (note.tags + t).distinct())) },
-                    onRemoveTag = { t -> repo.upsert(note.copy(tags = note.tags - t)) },
-                    onOpenNote = { open = it },
-                    // going from one note to another: the page being left drops its bar at once, so two bars are never on screen over each other
-                    hideBar = leaving && open != null && open != id,
-                    onColor = { c -> repo.upsert(note.copy(color = c)) },
-                    onRemind = { at ->
-                        repo.upsert(note.copy(remind = at))
-                        if (at > 0) { com.b72.keep_canvas.data.Reminders.schedule(ctx.applicationContext, note.id, note.title, at); com.b72.keep_canvas.data.Reminders.askExactOnce(ctx) }
-                        else com.b72.keep_canvas.data.Reminders.cancel(ctx.applicationContext, note.id)
-                    },
-                )
-                else if (tag != null) BoardScreen(
-                    repo, loaded, tag,
-                    onBack = { board = null }, onOpen = { open = it },
-                    onAdd = { begin(Kind.Text, tag) },
-                    onStickers = { board = null; tab = 3 },
-                )
-                else AnimatedContent(
-                    targetState = tab,
-                    // Material's fade through: what leaves is gone first, then what arrives fades in and settles up from a touch smaller, so two tabs are never on screen together
-                    transitionSpec = {
-                        (fadeIn(tween(210, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing)) +
-                            androidx.compose.animation.scaleIn(tween(300, delayMillis = 90, easing = androidx.compose.animation.core.LinearOutSlowInEasing), initialScale = .94f)) togetherWith
-                            fadeOut(tween(90, easing = androidx.compose.animation.core.FastOutLinearInEasing))
-                    },
-                    label = "tabs",
-                ) { t -> when (t) {
-                    1 -> CanvasHub(loaded, onRename = { a, b -> repo.renameTag(a, b) }) { board = it }
-                    2 -> LibraryScreen(loaded, { open = it }, onAdd = { begin(it, null) })
-                    4 -> ShotsScreen()
-                    3 -> StickersScreen(repo, loaded, onBack = { tab = 0 }, onCanvas = { board = it })
-                    else -> androidx.compose.runtime.key(repo.profileId) { HomeScreen(repo, loaded, grid, shared,
-                        onSwitchProfile = { switchTo(it) }, onNewProfile = { n, h -> scope.launch { leave(); board = null; tab = 0; repo.addProfile(n, h) } }, onDeleteProfile = { scope.launch { leave(); board = null; repo.removeProfile(it) } }, onOpen = { open = it }, onAdd = { begin(it, null) }, onTag = { board = it }, tab = tab, onTab = { tab = it },
-                        onMatch = { title, tag -> val id = repo.newDraft(Kind.Text, tag); repo.setTitle(id, title); draft = id; open = id }) }
-                } }
-                }
-                }
-                }
-            }
+                    }
+                },
+            )
         }
         cardFor?.let { (cid, ckind) -> AddSheet(repo, cid, hasList = false, initial = ckind) { cardFor = null; repo.discardIfEmpty(cid) } }
         // the nav floats over a soft darkening so it reads against anything scrolling under it
         AnimatedVisibility(
-            visible = open == null && board == null && !Opening.sub,
+            visible = !away && !Opening.sub,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(fx), exit = fadeOut(fx),
         ) {
@@ -245,7 +250,7 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
         }
         // a soft surface-coloured veil under the status bar, so the clock and battery stay readable over whatever scrolls beneath
         AnimatedVisibility(
-            visible = open == null && board == null,
+            visible = !away,
             modifier = Modifier.align(Alignment.TopCenter),
             enter = fadeIn(fx), exit = fadeOut(fx),
         ) {
@@ -257,7 +262,7 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
         }
         // the floating bar belongs to the three top-level places only
         AnimatedVisibility(
-            visible = open == null && board == null && !Opening.sub,
+            visible = !away && !Opening.sub,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeIn(fx),
             exit = slideOutVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) { it } + fadeOut(fx),

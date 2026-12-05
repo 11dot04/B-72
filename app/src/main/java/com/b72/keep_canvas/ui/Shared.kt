@@ -249,8 +249,8 @@ object Opening {
     var sub by androidx.compose.runtime.mutableStateOf(false)
     /** The note the home screen's lookback card shows: the card carries its container, and the same note's tile in the grid does not, so one page never has two places to grow from. */
     var revisit by androidx.compose.runtime.mutableStateOf<String?>(null)
-    /** The related-note card that was just tapped. No other related card is ever a container, so a page opening cannot pull its neighbours' tiles into itself. */
-    var related by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** Page id to the related-note card tapped on it. No other related card is ever a container, so a page opening cannot pull its neighbours' tiles into itself. */
+    val related = androidx.compose.runtime.mutableStateMapOf<String, String>()
     /** Note id to the one thing on a screen that carries its container, where several open the same note: a canvas card, a link. */
     val from = androidx.compose.runtime.mutableStateMapOf<String, String>()
     private val centres = HashMap<String, androidx.compose.ui.geometry.Offset>()
@@ -271,9 +271,6 @@ fun Modifier.opener(key: String, shrink: Float = 0f): Modifier {
     androidx.compose.runtime.DisposableEffect(key) { onDispose { Opening.drop(key) } }
     return this.onGloballyPositioned { Opening.put(key, it.boundsInRoot().center) }
 }
-
-/** Progress of a predictive-back gesture (0 to about .5), read where the card is drawn so the preview travels with the container. */
-val LocalBackProgress = compositionLocalOf<() -> Float> { { 0f } }
 
 /** Small physical confirmations: the lightest tick for a tap or a step, a firmer one when something is kept, picked up or let go. */
 class Ticks(private val h: androidx.compose.ui.hapticfeedback.HapticFeedback) {

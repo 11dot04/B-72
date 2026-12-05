@@ -275,7 +275,7 @@ fun AiStrip(note: Note, fg: Color, accent: Color, onAddTag: (String) -> Unit, mo
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RelatedMosaic(related: List<Note>, pal: NotePalette, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun RelatedMosaic(from: String, related: List<Note>, pal: NotePalette, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     if (related.isEmpty()) return
     val cs = MaterialTheme.colorScheme
     // tertiary container suits a page tinted from a photo; on a page in the plain system colours (and toned-down themes)
@@ -296,20 +296,20 @@ fun RelatedMosaic(related: List<Note>, pal: NotePalette, onOpen: (String) -> Uni
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
             modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(196.dp),
         ) { i ->
-            RelatedTile(related[i], ink, onOpen, Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp)))
+            RelatedTile(from, related[i], ink, onOpen, Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp)))
         }
     }
 }
 
 @Composable
-private fun RelatedTile(r: Note, ink: Color, onOpen: (String) -> Unit, modifier: Modifier) {
+private fun RelatedTile(from: String, r: Note, ink: Color, onOpen: (String) -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val path = r.cover?.path
     val ticks = rememberTicks()
     val handOff = rememberHandOff()
     Box(
-        modifier.then(if (Opening.related == r.id) Modifier.noteContainer(r.id, 26.dp) else Modifier).background(ink.copy(alpha = .16f))
-            .clickable(onClickLabel = "Open note") { ticks.tick(); handOff({ Opening.related = r.id }, { onOpen(r.id) }) },
+        modifier.then(if (Opening.related[from] == r.id) Modifier.noteContainer(r.id, 26.dp) else Modifier).background(ink.copy(alpha = .16f))
+            .clickable(onClickLabel = "Open note") { ticks.tick(); handOff({ Opening.related[from] = r.id }, { onOpen(r.id) }) },
     ) {
         path?.let { PhotoImage(it, 500, false, cs.tertiary, Modifier.fillMaxSize()) }
         if (path != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .7f))))
