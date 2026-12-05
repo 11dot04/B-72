@@ -52,6 +52,8 @@ class SwissPlan internal constructor(
     internal val body: List<Any>, internal val footer: List<Any>, internal val w: Float, internal val pad: Float, val height: Float, internal val id: String,
 )
 
+private val PLACE_LABELS = setOf("where", "destination", "place", "location", "venue", "city")
+
 /** Sets out the poster for a sheet [w] pixels wide. [tight] is the canvas card: fewer facts and a short subtext. */
 fun swissPlan(id: String, p: Poster, noteTitle: String, w: Float, d: Density, tm: TextMeasurer, tight: Boolean = false): SwissPlan {
     val pad = w * .065f
@@ -75,7 +77,7 @@ fun swissPlan(id: String, p: Poster, noteTitle: String, w: Float, d: Density, tm
         return style(max(px, floor), wght, track, lh)
     }
 
-    val where = p.facts.firstOrNull { it.label.equals("Where", true) && it.value.length <= 34 }
+    val where = p.facts.firstOrNull { it.label.lowercase() in PLACE_LABELS && it.value.length <= 34 }
     var facts = p.facts.filter { it !== where }
     val hero = p.big ?: facts.firstOrNull { it.label.equals("When", true) }
     facts = facts.filter { it !== hero }

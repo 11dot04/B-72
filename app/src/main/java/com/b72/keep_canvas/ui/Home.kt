@@ -234,7 +234,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
   var colouring by remember { mutableStateOf(false) }
   if (colouring) SwatchSheet(0, { colouring = false }) { c -> repo.colorMany(picked, c); colouring = false; picked = emptySet() }
   val shownNow by androidx.compose.runtime.rememberUpdatedState(shown)
-  val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+  val ticks = rememberTicks()
   var dragId by remember { mutableStateOf<String?>(null) }
   var dragDelta by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
   var dragStart by remember { mutableStateOf(androidx.compose.ui.unit.IntOffset.Zero) }
@@ -242,7 +242,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
   var live by remember { mutableStateOf<List<String>?>(null) }
   val display = remember(shown, live) { val ids = live; if (ids == null) shown else { val by = shown.associateBy { it.id }; ids.mapNotNull { by[it] } } }
   fun startDrag(id: String) {
-    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+    ticks.lift()
     if (id !in picked) picked = picked + id
     dragId = id; dragDelta = androidx.compose.ui.geometry.Offset.Zero; reordered = false; live = null
     dragStart = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.offset ?: androidx.compose.ui.unit.IntOffset.Zero
@@ -265,7 +265,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
     val over = infos.firstOrNull { it.key != id && it.key is String && cx >= it.offset.x && cx < it.offset.x + it.size.width && cy >= it.offset.y && cy < it.offset.y + it.size.height } ?: return
     val from = ids.indexOf(id); val to = ids.indexOf(over.key as String)
     if (from < 0 || to < 0 || from == to) return
-    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    ticks.tick()
     live = ids.toMutableList().also { it.add(to, it.removeAt(from)) }
   }
   fun endDrag() {
@@ -352,7 +352,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
                         if (have.size > 1) for (f in have) {
                             val on = filter == f.name
                             FilterChip(
-                                selected = on, onClick = { filter = f.name },
+                                selected = on, onClick = { ticks.tick(); filter = f.name },
                                 label = { if (on || f.name == "All") Text(f.name) else Icon(f.icon, f.name, Modifier.size(18.dp)) },
                                 leadingIcon = if (on && f.name != "All") ({ Icon(f.icon, null, Modifier.size(18.dp)) }) else null,
                                 shape = RoundedCornerShape(50),
@@ -408,7 +408,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
                         val cover = n.cover?.path
                         val bg = if (i % 2 == 0) cs.tertiaryContainer else cs.secondaryContainer
                         val fg = if (i % 2 == 0) cs.onTertiaryContainer else cs.onSecondaryContainer
-                        Box(Modifier.fillMaxSize().opener(n.id, shrink = .1f).maskClip(RoundedCornerShape(28.dp)).then(if (Opening.revisit != n.id) Modifier.noteContainer(n.id, 28.dp) else Modifier).background(bg).clickable(onClickLabel = "Open") { Opening.press(n.id); onOpen(n.id) }) {
+                        Box(Modifier.fillMaxSize().opener(n.id, shrink = .1f).maskClip(RoundedCornerShape(28.dp)).then(if (Opening.revisit != n.id) Modifier.noteContainer(n.id, 28.dp) else Modifier).background(bg).clickable(onClickLabel = "Open") { ticks.tick(); Opening.press(n.id); onOpen(n.id) }) {
                             if (cover != null) {
                                 PhotoImage(cover, 400, false, cs.primary, Modifier.fillMaxSize())
                                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .62f)))))
@@ -578,11 +578,12 @@ private fun Revisit(n: Note, days: Int, onClick: () -> Unit) {
     val path = n.cover?.path
     val img by produceState<ImageBitmap?>(path?.let { Images.peek(it, 600) }, n.id) { value = path?.let { Images.load(it, 600) } }
     val ago = when { days >= 365 -> "${days / 365} year${if (days >= 730) "s" else ""} ago"; days >= 60 -> "${days / 30} months ago"; else -> "$days days ago" }
+    val ticks = rememberTicks()
     androidx.compose.runtime.DisposableEffect(n.id) { Opening.revisit = n.id; onDispose { if (Opening.revisit == n.id) Opening.revisit = null } }
     Row(
         // the card is a container like any tile: the note grows out of it, and shrinks back into it
         Modifier.fillMaxWidth().padding(bottom = 4.dp).noteContainer(n.id, 28.dp).clip(RoundedCornerShape(28.dp)).background(cs.tertiaryContainer)
-            .clickable(onClickLabel = "Open this older note", onClick = { Opening.press(n.id); onClick() }).padding(12.dp),
+            .clickable(onClickLabel = "Open this older note", onClick = { ticks.tick(); Opening.press(n.id); onClick() }).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         img?.let { Image(it, null, Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop); Spacer(Modifier.width(14.dp)) }
@@ -918,6 +919,7 @@ private fun SearchPage(
     q: String, onQ: (String) -> Unit, results: List<Note>, count: Int, kinds: List<Pair<String, ImageVector>>, kind: String, onKind: (String) -> Unit,
     onBack: () -> Unit, onOpen: (String) -> Unit, container: Modifier,
 ) {
+    val ticks = rememberTicks()
     val cs = MaterialTheme.colorScheme
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -966,7 +968,7 @@ private fun SearchPage(
             items(results, key = { it.id }) { n ->
                 Column(
                     Modifier.fillMaxWidth().noteContainer(n.id, 20.dp).clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainerHigh)
-                        .clickable(onClickLabel = "Open note") { onOpen(n.id) }.padding(horizontal = 18.dp, vertical = 14.dp),
+                        .clickable(onClickLabel = "Open note") { ticks.tick(); onOpen(n.id) }.padding(horizontal = 18.dp, vertical = 14.dp),
                 ) {
                     Text(n.title.ifBlank { n.snippet(60) }.ifBlank { "Untitled" }, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (n.title.isNotBlank()) n.snippet(110).takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }

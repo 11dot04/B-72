@@ -523,6 +523,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
     var shelf by UiPrefs.shelf
     val counts = remember(notes) { SHELVES.map { s -> notes.count { n -> n.blocks.any { it.kind == s.kind } } } }
     var stage by LibraryPos.stage
+    val ticks = rememberTicks()
     val all = remember(notes, shelf) {
         // a note can hold several links, and each is a bookmark of its own; every other shelf shows a note's first
         if (SHELVES[shelf].kind == Kind.Link) notes.asReversed().flatMap { n -> n.blocks.filter { it.kind == Kind.Link }.map { n to it } }
@@ -559,7 +560,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
     sharing?.let { (n, b) -> ShareCardSheet(n, b) { sharing = null } }
     Column(Modifier.fillMaxSize().nestedScroll(bar.nestedScrollConnection)) {
     SubTopBar("Library", "${counts.sum()} saved, each with a shape of its own", bar)
-    GroupTabs(SHELVES.map { it.name }, counts, shelf, { shelf = it; stage = -1 }, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+    GroupTabs(SHELVES.map { it.name }, counts, shelf, { shelf = it; stage = -1 }, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), icons = SHELVES.map { it.icon })
     Column(Modifier.weight(1f).fillMaxWidth().bottomBlur(4.dp, .8f).verticalScroll(page).padding(top = 8.dp)) {
         if (all.isNotEmpty()) {
             Text(stats.uppercase(), style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = .6.sp), color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
@@ -600,7 +601,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
                         val pr by animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.spring(.7f, 200f), label = "shelf")
                         val h = when (b.kind) { Kind.Film, Kind.Book -> 320.dp; else -> 220.dp }
                         val slot = items.size - 1 - i // stable as newer items are added in front, and neighbours always differ
-                        val go = { onOpen(p.first.id) }
+                        val go = { ticks.tick(); onOpen(p.first.id) }
                         when (b.kind) {
                             Kind.Book -> BookItem(b, pr, h, items.size - i, 88.dp, go)
                             Kind.Film -> FilmItem(b, pr, h, go)
@@ -622,7 +623,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
             val note: Note = cur.first
             Column(
                 Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth().noteContainer(note.id, 32.dp).clip(RoundedCornerShape(32.dp)).background(cs.surfaceContainerHigh)
-                    .clickable(onClickLabel = "Open the note") { onOpen(note.id) }.padding(20.dp),
+                    .clickable(onClickLabel = "Open the note") { ticks.tick(); onOpen(note.id) }.padding(20.dp),
             ) {
                 // what it is, then what it is about (and, under that, what you made of it), as the concept's panel has it
                 val blk = cur.second
@@ -702,9 +703,13 @@ private fun LinkShelf(items: List<Pair<Note, Block>>, onOpen: (String) -> Unit) 
     }
     if (shown.isEmpty()) Text("Nothing matches.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(24.dp))
     val part = shown.take(limit)
+    // a note's links share one container key, so only one tile may carry it: the one last tapped, else its first
+    val lead = part.groupBy { it.first.id }.mapValues { (id, own) -> (own.firstOrNull { it.second.id == Opening.from[id] } ?: own.first()).second.id }
+    val handOff = rememberHandOff()
+    val ticks = rememberTicks()
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (col in 0..1) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            part.forEachIndexed { i, (n, b) -> if (i % 2 == col) LinkTile(n, b, { onOpen(n.id) }) }
+            part.forEachIndexed { i, (n, b) -> if (i % 2 == col) LinkTile(n, b, { ticks.tick(); handOff({ Opening.from[n.id] = b.id }, { onOpen(n.id) }) }, hero = lead[n.id] == b.id) }
         }
     }
     if (shown.size > limit) Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {

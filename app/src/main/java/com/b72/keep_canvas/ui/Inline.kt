@@ -362,7 +362,7 @@ fun InlineChecklist(items0: List<String>, pal: NotePalette, focus: Boolean, seed
         var dragTop by remember { mutableStateOf(0f) }
         var dragLen by remember { mutableStateOf(1) }
         var lastSwap by remember { mutableStateOf(0L) }
-        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val buzz = rememberTicks()
         fun dragStep() {
             val d = dragIdx
             if (d < 0 || d >= items.size || System.nanoTime() - lastSwap < 90_000_000L) return   // let the rows settle after a move
@@ -376,7 +376,7 @@ fun InlineChecklist(items0: List<String>, pal: NotePalette, focus: Boolean, seed
             val ins = if (at > d) at - dragLen else at
             items.addAll(ins, unit)
             dragIdx = ins; lastSwap = System.nanoTime()
-            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            buzz.tick()
         }
         var focusedAt by remember { mutableStateOf(-1) }
         items.forEachIndexed { i, s ->
@@ -399,7 +399,7 @@ fun InlineChecklist(items0: List<String>, pal: NotePalette, focus: Boolean, seed
                                 val x = items.getOrNull(i)
                                 if (x != null && !isDone(x) && textOf(x).isNotBlank()) {
                                     dragIdx = i; dragDy = 0f; dragTop = tops[i] ?: 0f; dragLen = if (isSub(x)) 1 else groupEnd(i) - i
-                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                    buzz.lift()
                                 }
                             },
                             onDrag = { change, d -> if (dragIdx >= 0) { change.consume(); dragDy += d.y; dragStep() } },

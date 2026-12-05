@@ -331,7 +331,10 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
         val groundAt: (Offset) -> Color = { t.bg }
         val ordered = liftTick.let { cards }.sortedWith(compareBy<Card> { com.b72.keep_canvas.ui.board.zKey(it) })
         val origin = { Offset(pan.x, pan.y) }
-        val heroes = remember(cards.size, liftTick) { cards.distinctBy { it.noteId }.map { it.id }.toSet() }
+        // one card per note carries the container: the one last tapped, else the note's first
+        val heroes = cards.groupBy { it.noteId }.map { (note, own) -> (own.firstOrNull { it.id == Opening.from[note] } ?: own.first()).id }.toSet()
+        val handOff = rememberHandOff()
+        val ticks = rememberTicks()
         val rankOf = ordered.mapIndexed { i, c -> c.id to (i + 1f) / (ordered.size + 1f) }.toMap()   // 0..1, in the order the cards are drawn: below the floating bars at 10
         Box(
             Modifier.fillMaxSize().topBlur(6.dp, .14f)
@@ -360,6 +363,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                         dragId = c.id
                         c.lift = (cards.maxOfOrNull { it.lift } ?: 0) + 1
                         liftTick++
+                        ticks.lift()
                     },
                     onMove = { dx, dy -> c.x += dx / s.cw; c.y += dy / s.cw; c.moved() },
                     onFinger = { finger = it },
@@ -369,7 +373,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                         dragId = null; finger = null
                         persist(repo, tag, listOf(c))
                     },
-                    onOpen = { onOpen(c.noteId) },
+                    onOpen = { ticks.tick(); handOff({ Opening.from[c.noteId] = c.id }, { onOpen(c.noteId) }) },
                     onNudge = { dx, dy ->
                         c.x += dx; c.y += dy
                         settle(c, cards); c.moved(); persist(repo, tag, listOf(c))
@@ -512,9 +516,10 @@ private fun BoardCard(
             .offset { IntOffset((pos.value.x + origin().x).roundToInt(), (pos.value.y + origin().y).roundToInt()) }
             .size(s.dp(c.w * s.cw), s.dp(c.h * s.cw))
             .scale(lift)
-            // a note's first card grows into the note page and shrinks back into it (one card per note: a shared element needs a unique key);
-            // the other cards join it in the overlay, in their own order, while it flies. Both sit above the tilt, so the tilt travels with them
-            .then(if (hero) Modifier.noteContainer(c.noteId, s.dp(radius).coerceAtLeast(12.dp), z = rank) else Modifier.stackedInOverlay(rank))
+            // the tapped card grows into the note page and shrinks back into it (one card per note: a shared element needs a unique key).
+            // It sits above the tilt, so the tilt travels with it, and is not clipped in flight, which would shave a tilted card's corners.
+            // The other cards stay where they are, in the canvas's own layer
+            .then(if (hero) Modifier.noteContainer(c.noteId, s.dp(radius).coerceAtLeast(12.dp), z = rank, loose = true) else Modifier)
             .rotate(Math.toDegrees(c.angle.toDouble()).toFloat())
             .drawBehind {
                 // the ring is the colour of the ground beneath the card, so it reads as a gap whatever the ground is doing there

@@ -101,6 +101,7 @@ internal val DESTS = listOf(
 @Composable
 fun FloatingNav(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val ticks = rememberTicks()
     Row(
         modifier.clip(CircleShape).background(cs.tertiaryContainer).padding(5.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically,
@@ -114,7 +115,7 @@ fun FloatingNav(tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
             val k = t.coerceAtLeast(0f)
             Row(
                 Modifier.clip(CircleShape).background(bg)
-                    .clickable(role = Role.Tab, onClickLabel = d.label) { onTab(i) }
+                    .clickable(role = Role.Tab, onClickLabel = d.label) { if (!on) ticks.tick(); onTab(i) }
                     .padding(horizontal = (11f + 5f * k).dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -147,6 +148,7 @@ fun Modifier.bottomBlur(radius: androidx.compose.ui.unit.Dp = 5.dp, from: Float 
 
 @Composable
 fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> }, onTag: (String) -> Unit) {
+    val ticks = rememberTicks()
     var renaming by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     var newName by remember { androidx.compose.runtime.mutableStateOf("") }
     renaming?.let { old ->
@@ -274,6 +276,7 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
                                     onClickLabel = if (here) "Open the ${g.key} canvas" else "Go to ${g.key}", onLongClickLabel = "Rename or merge",
                                     onLongClick = { newName = g.key; renaming = g.key },
                                 ) {
+                                    ticks.tick()
                                     if (here) onTag(g.key) else hubScope.launch {
                                         val info = ls.layoutInfo
                                         val me = info.visibleItemsInfo.firstOrNull { it.index == i }

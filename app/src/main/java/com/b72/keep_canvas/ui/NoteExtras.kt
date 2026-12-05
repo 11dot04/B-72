@@ -305,9 +305,11 @@ fun RelatedMosaic(related: List<Note>, pal: NotePalette, onOpen: (String) -> Uni
 private fun RelatedTile(r: Note, ink: Color, onOpen: (String) -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val path = r.cover?.path
+    val ticks = rememberTicks()
+    val handOff = rememberHandOff()
     Box(
-        modifier.noteContainer(r.id, 26.dp).background(ink.copy(alpha = .16f))
-            .clickable(onClickLabel = "Open note") { onOpen(r.id) },
+        modifier.then(if (Opening.related == r.id) Modifier.noteContainer(r.id, 26.dp) else Modifier).background(ink.copy(alpha = .16f))
+            .clickable(onClickLabel = "Open note") { ticks.tick(); handOff({ Opening.related = r.id }, { onOpen(r.id) }) },
     ) {
         path?.let { PhotoImage(it, 500, false, cs.tertiary, Modifier.fillMaxSize()) }
         if (path != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .7f))))

@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.translate
+import kotlinx.coroutines.launch
 
 /**
  * A spring for bounds that is over when it looks over. Left to itself a spring on a Rect runs on until it is within a hundredth of a
@@ -78,7 +79,7 @@ fun Modifier.shared(ctx: SharedCtx, key: String, text: Boolean = false, remeasur
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Boolean = true, reveal: Boolean = false, revealShift: Dp = 0.dp, revealMin: Dp = 56.dp, z: Float = 0f): Modifier {
+fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Boolean = true, reveal: Boolean = false, revealShift: Dp = 0.dp, revealMin: Dp = 56.dp, z: Float = 0f, loose: Boolean = false): Modifier {
     // springs, as in the Expressive motion scheme: growing uses the slow spatial spring (quick start, long settle, a little overshoot),
     // closing a critically damped one (a glide back with no bounce); a card that only grows into a card uses the default spatial spring
     val scheme = MaterialTheme.motionScheme
@@ -129,9 +130,18 @@ fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Bo
             zIndexInOverlay = z,
             // a destination is revealed, not shrunk: it is laid out at its real size and the growing container uncovers it from the top, as in the spec's videos
             resizeMode = if (reveal) SharedTransitionScope.ResizeMode.scaleToBounds(androidx.compose.ui.layout.ContentScale.None, align) else SharedTransitionScope.ResizeMode.scaleToBounds(),
-            clipInOverlayDuringTransition = TuckClip(clip),
+            clipInOverlayDuringTransition = if (loose) NoClip else TuckClip(clip),
         )
     }
+}
+
+/** No cut in flight: for a card that is tilted or has no box of its own (a canvas card), whose corners a straight-edged clip would shave off. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+private object NoClip : SharedTransitionScope.OverlayClip {
+    override fun getClipPath(
+        sharedContentState: SharedTransitionScope.SharedContentState, bounds: Rect,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Path? = null
 }
 
 /** Room to leave at the foot of a screen that scrolls under the floating bar: the bar and its margin (the system navigation inset is added separately). */
@@ -190,23 +200,29 @@ val LocalShared = compositionLocalOf<SharedCtx?> { null }
 
 /** A card that opens the note [id]: the same container transform as a home tile, so it grows into the page wherever the card is. */
 @Composable
-fun Modifier.noteContainer(id: String, radius: Dp = 28.dp, reveal: Boolean = false, z: Float = 0f): Modifier {
+fun Modifier.noteContainer(id: String, radius: Dp = 28.dp, reveal: Boolean = false, z: Float = 0f, loose: Boolean = false): Modifier {
     val c = LocalShared.current ?: return this
-    return container(c, "card-$id", radius, reveal = reveal, z = z)
+    return container(c, "card-$id", radius, reveal = reveal, z = z, loose = loose)
 }
 
 /** True while a note is flying out of a card or back into one: its page and a card of that note are both composed. */
 val Opening.cardFlight: Boolean get() = live.any { it.key.startsWith("card-") && it.value >= 2 }
 
 /**
- * For the cards that are not the one flying: while a card flies they are drawn in the same overlay, in their own order, so the flying card
- * passes over the ones above it and under the ones below it and keeps its place in the stack when it lands, instead of riding over all of them.
+ * For something that is not a container until it is tapped (a related note), or one of several things on a screen that open the same note
+ * (its cards on a canvas, its links on a shelf): [claim] makes the tapped one the container, it gets two frames to be measured, and only
+ * then does [open] run, so the page grows out of what was touched.
  */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.stackedInOverlay(z: Float): Modifier {
-    val c = LocalShared.current ?: return this
-    return with(c.st) { renderInSharedTransitionScopeOverlay(zIndexInOverlay = z, renderInOverlay = { Opening.cardFlight }) }
+fun rememberHandOff(): (claim: () -> Unit, open: () -> Unit) -> Unit {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    return remember(scope) {
+        { claim: () -> Unit, open: () -> Unit ->
+            claim()
+            scope.launch { androidx.compose.runtime.withFrameNanos { }; androidx.compose.runtime.withFrameNanos { }; open() }
+            Unit
+        }
+    }
 }
 
 /** Any container that is not a note: a canvas, say. Same transform, keyed by [key]. */
@@ -233,6 +249,10 @@ object Opening {
     var sub by androidx.compose.runtime.mutableStateOf(false)
     /** The note the home screen's lookback card shows: the card carries its container, and the same note's tile in the grid does not, so one page never has two places to grow from. */
     var revisit by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** The related-note card that was just tapped. No other related card is ever a container, so a page opening cannot pull its neighbours' tiles into itself. */
+    var related by androidx.compose.runtime.mutableStateOf<String?>(null)
+    /** Note id to the one thing on a screen that carries its container, where several open the same note: a canvas card, a link. */
+    val from = androidx.compose.runtime.mutableStateMapOf<String, String>()
     private val centres = HashMap<String, androidx.compose.ui.geometry.Offset>()
     /** Set by the app: lays the tapped note's words out in the background while the container is still travelling. */
     var warm: (String) -> Unit = {}
@@ -255,11 +275,12 @@ fun Modifier.opener(key: String, shrink: Float = 0f): Modifier {
 /** Progress of a predictive-back gesture (0 to about .5), read where the card is drawn so the preview travels with the container. */
 val LocalBackProgress = compositionLocalOf<() -> Float> { { 0f } }
 
-/** Small physical confirmations: a tick when something switches, a firmer one when something is kept or let go. */
+/** Small physical confirmations: the lightest tick for a tap or a step, a firmer one when something is kept, picked up or let go. */
 class Ticks(private val h: androidx.compose.ui.hapticfeedback.HapticFeedback) {
     private fun go(t: androidx.compose.ui.hapticfeedback.HapticFeedbackType) = runCatching { h.performHapticFeedback(t) }.let { }
     fun toggle(on: Boolean) = go(if (on) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
-    fun tick() = go(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+    fun tick() = go(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentFrequentTick)
+    fun lift() = go(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
     fun confirm() = go(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
     fun reject() = go(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject)
     fun threshold() = go(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)

@@ -177,7 +177,7 @@ fun LinkRow(note: Note, b: Block, onOpen: () -> Unit, modifier: Modifier = Modif
  * then the site, the title, a line of what it says, and the note's tags. A bookmark with no picture gets a tinted panel with the site's icon.
  */
 @Composable
-fun LinkTile(note: Note, b: Block, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun LinkTile(note: Note, b: Block, onOpen: () -> Unit, modifier: Modifier = Modifier, hero: Boolean = true) {
     val cs = MaterialTheme.colorScheme
     val site = b.field("site").ifBlank { linkHost(b) }
     val about = b.field("desc").ifBlank { note.snippet(140) }
@@ -186,7 +186,7 @@ fun LinkTile(note: Note, b: Block, onOpen: () -> Unit, modifier: Modifier = Modi
     val ratio = ratios[(b.id.hashCode() and 0x7fffffff) % ratios.size]
     val tints = listOf(cs.secondaryContainer to cs.onSecondaryContainer, cs.tertiaryContainer to cs.onTertiaryContainer, cs.primaryContainer to cs.onPrimaryContainer)
     val (tint, ink) = tints[(linkHost(b).hashCode() and 0x7fffffff) % tints.size]
-    Column(modifier.fillMaxWidth().noteContainer(note.id, 26.dp).clip(shape).background(cs.surfaceContainerHigh).clickable(onClickLabel = "Open the note", onClick = onOpen)) {
+    Column(modifier.fillMaxWidth().then(if (hero) Modifier.noteContainer(note.id, 26.dp) else Modifier).clip(shape).background(cs.surfaceContainerHigh).clickable(onClickLabel = "Open the note", onClick = onOpen)) {
         Box(Modifier.fillMaxWidth()) {
             if (b.path != null) PhotoImage(b.path!!, 700, false, cs.primary, Modifier.fillMaxWidth().aspectRatio(ratio))
             else Box(Modifier.fillMaxWidth().aspectRatio(1.6f).background(tint), contentAlignment = Alignment.Center) { SiteBadge(b, ink.copy(alpha = .12f), ink, 48.dp) }

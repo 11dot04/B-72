@@ -109,6 +109,8 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     BackHandler(tab != 0 && open == null && board == null) { tab = 0 }
     androidx.compose.runtime.LaunchedEffect(open, board) { if (open == null && board == null) Opening.clear() }
+    // long after the page has landed, a tapped related card stops being a container, so it cannot fly again the next time its page is opened
+    androidx.compose.runtime.LaunchedEffect(open) { if (Opening.related != null) { kotlinx.coroutines.delay(1500); Opening.related = null } }
     // predictive back: while the gesture is held the page shrinks and slides with the finger, as the system previews it; letting go closes it,
     // and the container transform takes it from there
     val backScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -155,7 +157,8 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                 val touched = exitedAt != 0L && lastTouch > exitedAt
                 // once the screen is touched the page goes within a few frames; otherwise it fades out a little after it has landed
                 val ghost by transition.animateFloat(transitionSpec = { if (touched) tween(60) else tween(150, delayMillis = 30) }, label = "ghost") { s ->
-                    if (s == androidx.compose.animation.EnterExitState.Visible || goneKey == null) 1f else if (touched) 0f else if ((Opening.live[goneKey] ?: 0) > 1) 1f else 0f
+                    // (one note opened from another is held solid underneath while the new one grows over it)
+                    if (s == androidx.compose.animation.EnterExitState.Visible || goneKey == null) 1f else if (touched) 0f else if ((Opening.live[goneKey] ?: 0) > 1 || (open != null && open != id)) 1f else 0f
                 }
                 androidx.compose.runtime.CompositionLocalProvider(LocalBackProgress provides { backA.value }) {
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = ghost }) {
