@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
@@ -25,29 +27,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.b72.keep_canvas.data.Poster
-import com.b72.keep_canvas.data.seedOf
 import kotlin.math.max
 import kotlin.math.min
 
 /*
  * The smart-layout poster, set the Swiss editorial way: one flat sheet, one grotesque, flush-left on a grid, a very large
  * headline against very small captions, hairlines instead of boxes, and the empty space left empty.
+ * Only the typography is Swiss: the colours are the app's own Material You ones and the corners are as round as the other cards.
  * The note page and the canvas cards draw from the same plan, so a card's height is exactly what gets drawn.
  */
-
-private class Way(val paper: Color, val ink: Color)
-private val WAYS = listOf(
-    Way(Color(0xFFF0EDE8), Color(0xFF0B0B0B)),
-    Way(Color(0xFFFF4300), Color(0xFF0B0B0B)),
-    Way(Color(0xFF0B0B0B), Color(0xFFF0EDE8)),
-)
 
 private sealed class Part(val gap: Float) {
     class Rule(gap: Float) : Part(gap)
     class Meta(gap: Float, val left: String, val right: String, val style: TextStyle) : Part(gap)
-    class Words(gap: Float, val text: String, val style: TextStyle, val width: Float, val maxLines: Int, val end: Boolean = false) : Part(gap)
+    class Words(gap: Float, val text: String, val style: TextStyle, val width: Float, val maxLines: Int, val end: Boolean = false, val accent: Boolean = false) : Part(gap)
     class Line(gap: Float, val label: String, val value: String, val labelStyle: TextStyle, val valueStyle: TextStyle, val end: Boolean = false) : Part(gap)
 }
 
@@ -105,7 +102,7 @@ fun swissPlan(id: String, p: Poster, noteTitle: String, w: Float, d: Density, tm
         val bits = f.value.split(" · ", " & ").map { it.trim() }.filter { it.isNotEmpty() }.take(3)
         bits.forEachIndexed { i, bit ->
             val st = fit(bit, inner, w * .19f, w * .075f, 2, 500, -.04f, .98f)
-            parts += Part.Words(if (i == 0) w * .01f else 0f, bit, st, inner, 3, end = i % 2 == 1)
+            parts += Part.Words(if (i == 0) w * .01f else 0f, bit, st, inner, 3, end = i % 2 == 1, accent = true)
         }
     }
     val shownFacts = if (tight) facts.take(3) else facts
@@ -134,10 +131,8 @@ fun swissPlan(id: String, p: Poster, noteTitle: String, w: Float, d: Density, tm
 
 /** Draws a plan. The subtext and anything after it sits at the foot of the sheet. */
 @Composable
-fun SwissSheet(plan: SwissPlan, modifier: Modifier = Modifier) {
+fun SwissSheet(plan: SwissPlan, paper: Color, ink: Color, accent: Color, modifier: Modifier = Modifier, corner: Dp = 0.dp) {
     val d = LocalDensity.current
-    val way = WAYS[seedOf(plan.id) % WAYS.size]
-    val ink = way.ink
     fun dp(px: Float) = with(d) { px.toDp() }
     val inner = plan.w - 2 * plan.pad
 
@@ -151,7 +146,7 @@ fun SwissSheet(plan: SwissPlan, modifier: Modifier = Modifier) {
                 Text(part.right, style = part.style, color = ink, maxLines = 1)
             }
             is Part.Words -> Text(
-                part.text, style = part.style, color = ink, maxLines = part.maxLines, overflow = TextOverflow.Ellipsis,
+                part.text, style = part.style, color = if (part.accent) accent else ink, maxLines = part.maxLines, overflow = TextOverflow.Ellipsis,
                 textAlign = if (part.end) TextAlign.End else TextAlign.Start, modifier = Modifier.width(dp(part.width)),
             )
             is Part.Line -> Row(Modifier.fillMaxWidth()) {
@@ -161,7 +156,7 @@ fun SwissSheet(plan: SwissPlan, modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier.fillMaxWidth().heightIn(min = dp(plan.height)).background(way.paper).padding(dp(plan.pad))) {
+    Column(modifier.fillMaxWidth().heightIn(min = dp(plan.height)).clip(RoundedCornerShape(corner)).background(paper).padding(dp(plan.pad))) {
         for (part in plan.body) draw(part as Part)
         Spacer(Modifier.weight(1f))
         for (part in plan.footer) draw(part as Part)
@@ -170,12 +165,15 @@ fun SwissSheet(plan: SwissPlan, modifier: Modifier = Modifier) {
 
 /** The poster on the note page, as wide as the page gives it. */
 @Composable
-fun SwissPoster(id: String, p: Poster, noteTitle: String, modifier: Modifier = Modifier) {
+fun SwissPoster(id: String, p: Poster, noteTitle: String, pal: NotePalette, modifier: Modifier = Modifier) {
     val d = LocalDensity.current
     val tm = rememberTextMeasurer()
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val w = constraints.maxWidth.toFloat()
         val key = "${p.head}|${p.big?.value}|${p.facts.joinToString { it.label + it.value }}|${p.rest}"
-        SwissSheet(remember(id, key, noteTitle, w, d) { swissPlan(id, p, noteTitle, w, d, tm) })
+        SwissSheet(
+            remember(id, key, noteTitle, w, d) { swissPlan(id, p, noteTitle, w, d, tm) },
+            paper = pal.fg, ink = pal.bg, accent = pal.primary, corner = 32.dp,
+        )
     }
 }

@@ -2,6 +2,8 @@
 
 package com.b72.keep_canvas.ui
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import android.Manifest
@@ -282,15 +284,21 @@ fun ShotsScreen() {
         androidx.compose.animation.AnimatedVisibility(visible = detail == null, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
         val av = this
         val grow = LocalShared.current?.let { SharedCtx(it.st, av) }
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = 16.dp)) {
-            TabTitle("Screenshots", shots.size.takeIf { it > 0 }, Modifier.floating().padding(horizontal = 20.dp))
+        // the medium bar here: the review deck needs the height
+        val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+        Column(Modifier.fillMaxSize().nestedScroll(bar.nestedScrollConnection)) {
+            SubTopBar(
+                "Screenshots",
+                if (shots.isEmpty()) "Read on this phone" else "${shots.size} found \u00b7 ${kept.size} kept",
+                bar, Modifier.floating(), large = false,
+            )
             if (!granted) {
                 Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Go through your screenshots, keep the ones worth keeping, and let the rest go. Everything is read on this phone.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
                     Button(onClick = { ask.launch(needsPermission(ctx)) }, modifier = Modifier.padding(top = 20.dp)) { Text("Allow access to screenshots") }
                 }
             } else {
-                FitTabs(listOf("Review", "Kept", "Clean up"), listOf(queue.size, kept.size, cleanCount).map { it.toString() }, tab, { tab = it }, Modifier.floating().padding(horizontal = 20.dp, vertical = 14.dp))
+                GroupTabs(listOf("Review", "Kept", "Clean up"), listOf(queue.size, kept.size, cleanCount), tab, { tab = it }, Modifier.floating().padding(horizontal = 16.dp).padding(bottom = 12.dp))
                 reading?.let { (d, t) ->
                     Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         LoadingIndicator(Modifier.size(22.dp))
@@ -657,7 +665,7 @@ private fun KeptPane(kept: List<Shot>, infos: Map<Long, ShotInfo>, grow: SharedC
             androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Fixed(2), state = st.grid,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 150.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalItemSpacing = 14.dp,
-            modifier = Modifier.weight(1f).topBlur(5.dp, .07f).onGloballyPositioned { Opening.clipTop = it.positionInRoot().y },
+            modifier = Modifier.weight(1f).onGloballyPositioned { Opening.clipTop = it.positionInRoot().y },
         ) {
             // the answer, in the manner of Pixel Screenshots: a sentence, where it came from, and what it came from
             answer?.let { a ->

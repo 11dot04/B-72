@@ -11,6 +11,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.translate
 
+/**
+ * A spring for bounds that is over when it looks over. Left to itself a spring on a Rect runs on until it is within a hundredth of a
+ * pixel, so a card stayed "in flight" (drawn over everything else) long after it had visibly landed. Half a pixel is enough.
+ * Damping and stiffness are the Expressive motion scheme's.
+ */
+private fun settle(damping: Float, stiffness: Float) = androidx.compose.animation.core.spring(damping, stiffness, Rect.VisibilityThreshold)
+
 /** The two scopes a shared element needs: the transition layout and the screen currently visible in it. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 class SharedCtx(val st: SharedTransitionScope, val av: AnimatedVisibilityScope)
@@ -39,7 +47,7 @@ class SharedCtx(val st: SharedTransitionScope, val av: AnimatedVisibilityScope)
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Modifier.shared(ctx: SharedCtx, key: String, text: Boolean = false, remeasure: Boolean = false): Modifier {
-    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Rect>()
+    val spec = remember { settle(.8f, 380f) }
     val bounds = BoundsTransform { _, _ -> spec }
     return with(ctx.st) {
         if (text && !remeasure) {
@@ -74,8 +82,8 @@ fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Bo
     // springs, as in the Expressive motion scheme: growing uses the slow spatial spring (quick start, long settle, a little overshoot),
     // closing a critically damped one (a glide back with no bounce); a card that only grows into a card uses the default spatial spring
     val scheme = MaterialTheme.motionScheme
-    val grow = if (full) scheme.slowSpatialSpec<Rect>() else scheme.defaultSpatialSpec<Rect>()
-    val glide = androidx.compose.animation.core.spring<Rect>(dampingRatio = 1f, stiffness = 700f)
+    val grow = remember(full) { if (full) settle(.8f, 200f) else settle(.8f, 380f) }
+    val glide = remember { settle(1f, 700f) }
     val bounds = BoundsTransform { initial, target -> if (target.width * target.height >= initial.width * initial.height) grow else glide }
     val fadeInSpec = scheme.defaultEffectsSpec<Float>()
     val fadeOutSpec = scheme.fastEffectsSpec<Float>()

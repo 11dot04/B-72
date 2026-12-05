@@ -62,7 +62,7 @@ fun TplCard(b: Block, noteTitle: String, pal: NotePalette, modifier: Modifier = 
         }
         else -> {
             val p = posterFor(if (b.title == noteTitle) "" else b.title, b)
-            if (p.rows.size >= 2) Receipt(p, noteTitle, modifier) else SwissPoster(b.id, p, noteTitle, modifier)
+            if (p.rows.size >= 2) Receipt(p, noteTitle, modifier) else SwissPoster(b.id, p, noteTitle, pal, modifier)
         }
     }
 }

@@ -145,9 +145,6 @@ fun DrawPane(repo: Repo, noteId: String, onClose: () -> Unit) {
                         val block = withContext(Dispatchers.IO) {
                             // handwriting, read by ML Kit, goes in as the picture's text so search finds the drawing by what it says
                             val said = com.b72.keep_canvas.data.InkText.read(snapshot.map { l -> l.pts.map { it.x to it.y } })?.takeIf { t -> t.count { it.isLetterOrDigit() } >= 3 }.orEmpty()
-                            // say what was read, or why nothing was
-                            val note = if (said.isNotEmpty()) "Read: $said" else "Not read: ${com.b72.keep_canvas.data.InkText.problem ?: "no words found"}"
-                            withContext(Dispatchers.Main) { android.widget.Toast.makeText(ctx, note.take(120), android.widget.Toast.LENGTH_LONG).show() }
                             runCatching {
                                 val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
                                 val cv = android.graphics.Canvas(bmp)

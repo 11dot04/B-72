@@ -1,7 +1,10 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.b72.keep_canvas.ui
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.draw.drawBehind
@@ -551,10 +554,13 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
     val darkPage = isAppDark()
     val washTo by animateColorAsState(coverHue?.let { hsl(it, .5f, if (darkPage) .2f else .87f) } ?: cs.surface, androidx.compose.animation.core.tween(600), label = "wash")
     Box(Modifier.fillMaxSize().drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to washTo, 1f to cs.surface, endY = size.height * .85f)) }) {
-    Column(Modifier.fillMaxSize().bottomBlur(4.dp, .8f).statusBarsPadding().verticalScroll(page).padding(top = 16.dp)) {
-        TabTitle("Library", counts.sum(), Modifier.padding(horizontal = 20.dp))
-        Text("Everything you saved that has a shape of its own.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-        FitTabs(SHELVES.map { it.name }, counts.map { it.toString() }, shelf, { shelf = it; stage = -1 }, Modifier.padding(horizontal = 20.dp, vertical = 18.dp))
+    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var sharing by remember { mutableStateOf<Pair<Note, Block>?>(null) }
+    sharing?.let { (n, b) -> ShareCardSheet(n, b) { sharing = null } }
+    Column(Modifier.fillMaxSize().nestedScroll(bar.nestedScrollConnection)) {
+    SubTopBar("Library", "${counts.sum()} saved, each with a shape of its own", bar)
+    GroupTabs(SHELVES.map { it.name }, counts, shelf, { shelf = it; stage = -1 }, Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+    Column(Modifier.weight(1f).fillMaxWidth().bottomBlur(4.dp, .8f).verticalScroll(page).padding(top = 8.dp)) {
         if (all.isNotEmpty()) {
             Text(stats.uppercase(), style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = .6.sp), color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
             val labels = statusLabels(SHELVES[shelf].kind)
@@ -641,10 +647,15 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
                     style = TextStyle(fontFamily = Serif, fontSize = 17.sp, lineHeight = 23.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic), color = if (about.isBlank()) cs.onSurface else cs.onSurfaceVariant,
                     modifier = Modifier.padding(top = if (about.isBlank()) 10.dp else 12.dp),
                 ) else if (about.isBlank()) Text("Open it to add your thoughts.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                androidx.compose.material3.FilledTonalButton({ sharing = note to blk }, Modifier.padding(top = 14.dp)) {
+                    Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                    Text("Share as image", Modifier.padding(start = 8.dp))
+                }
             }
         }
         // room below the last thing, so it can be scrolled clear of the floating bar
         Spacer(Modifier.height(150.dp))
+    }
     }
     // at rest the button is a compact icon at the corner, clear of the words on the featured panel; it opens into its label once the page has been scrolled to the end, where there is room
     val atEnd by remember { androidx.compose.runtime.derivedStateOf { page.maxValue > 0 && page.value >= page.maxValue - 24 } }
