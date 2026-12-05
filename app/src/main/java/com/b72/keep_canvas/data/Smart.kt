@@ -7,14 +7,22 @@ private val IC = RegexOption.IGNORE_CASE
 private val KV = Regex("""^\s*([A-Za-z][A-Za-z &/]{1,22}?)\s*[:=]\s*(.+?)\s*$""")
 private val URL = Regex("""(?:https?://|www\.)\S+""")
 private val MAIL = Regex("""[\w.+-]+@[\w-]+\.[\w.]+""")
-private const val MON = """(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"""
+// a month's own name or short form only: "2 decks" and "5 marbles" are not dates
+private const val MON = """(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?![A-Za-z])\.?"""
+private const val NTH = """\d{1,2}(?:st|nd|rd|th)"""
+private const val DNUM = """\d{1,2}(?:st|nd|rd|th)?"""
+private const val UPTO = """(?:\s?[–—-]\s?|\s?&\s?|\s(?:to|till|until)\s)"""
+private const val AMONG = """(?:\s?[–—-]\s?|\s?[&,]\s?|\s(?:to|till|until|and)\s)"""
 private val DATE = Regex(
-    """\b\d{1,2}\s?[–-]\s?\d{1,2}\s$MON(?:\s\d{4})?\b|""" +
-        """\b\d{1,2}(?:st|nd|rd|th)?\s(?:of\s)?$MON(?:\s\d{4})?\b|""" +
-        """\b$MON\s\d{1,2}(?:st|nd|rd|th)?(?:,?\s\d{4})?\b|""" +
+    // ranges and lists first, so "24th to 28th June" is read as one thing
+    """\b$DNUM(?:$AMONG$DNUM)+\s(?:of\s)?$MON(?:\s\d{4})?\b|""" +
+        """\b$DNUM\s(?:of\s)?$MON(?:\s\d{4})?(?:$UPTO$DNUM\s(?:of\s)?$MON(?:\s\d{4})?)?\b|""" +
+        """\b$MON\s$DNUM(?!\d)(?:$UPTO$DNUM(?!\d))?(?:,?\s\d{4})?\b|""" +
         """\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b|""" +
-        """\b\d{1,2}(?:st|nd|rd|th)\b""", IC)
-private const val DAY_P = """\b(?:Mon|Tues?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?\b"""
+        """\b$NTH(?:$AMONG(?:the\s)?$NTH)+\b(?![ -]$ORDINAL_NOUNS\b)|""" +
+        """\b$NTH\b(?![ -]$ORDINAL_NOUNS\b)""", IC)
+// full day names in any case; the short ones only when capitalised, since "sat", "sun" and "wed" are words
+private const val DAY_P = """\b(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|(?-i:Mon|Tues?|Wed|Thu(?:rs)?|Fri|Sat|Sun))\b"""
 private val DAY = Regex(DAY_P, IC)
 private val TIME = Regex("""\b\d{1,2}(?::\d{2})?\s?(?:[–-]\s?\d{1,2}(?::\d{2})?\s?)?(?:am|pm)\b|\b\d{1,2}:\d{2}\b""", IC)
 private val MONEY = Regex("""[$€£₹]\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?(?:USD|EUR|INR|GBP)\b""")
@@ -105,18 +113,18 @@ fun parsePoster(title: String, text: String): Poster {
         t = t.replaceFirst(m.value, " ")
         return m.value.trim()
     }
-    // every date in the text (an itinerary has several), not just the first
-    fun takeAll(r: Regex, max: Int): List<String> {
-        val out = mutableListOf<String>()
-        while (out.size < max) out.add(take(r) ?: break)
-        return out
-    }
-
     val url = take(URL); val mail = take(MAIL)
     if (url != null) add("Link", url)
     if (mail != null) add("Email", mail)
-    val dates = takeAll(DATE, 3); val day = take(DAY); val time = take(TIME)
-    add("When", listOfNotNull(day, dates.takeIf { it.isNotEmpty() }?.joinToString(" & "), time).joinToString(" · "))
+    // an itinerary has several dates: two stand together, more are given as first to last (the ones between stay in the words)
+    val found = DATE.findAll(t).map { it.value.trim() }.distinct().toList()
+    val ends = if (found.size > 2) listOf(found.first(), found.last()) else found
+    for (d in ends) t = t.replaceFirst(d, " ")
+    val dates = ends.joinToString(if (found.size > 2) " – " else " & ")
+    // times of day only for a single date: with several, one line's time is not the note's
+    val day = if (found.size > 1) null else take(DAY)
+    val time = if (found.size > 1) null else take(TIME)
+    add("When", listOfNotNull(day, dates.ifEmpty { null }, time).joinToString(" · "))
     val amounts = MONEY.findAll(t).toList()
     if (amounts.isNotEmpty()) {
         fun v(m: MatchResult) = m.value.replace(Regex("""[^\d.]"""), "").toDoubleOrNull() ?: 0.0
@@ -170,8 +178,18 @@ private fun Poster.withEntities(b: Block): Poster {
     val es = b.entities()
     if (es.isEmpty() || rows.size >= 2) return this
     val written = b.body.lines().mapNotNull { KV.find(it.replaceFirst(Regex("""^\s*(?:[-•*>]+|\d+[.)])\s+"""), ""))?.groupValues?.get(1)?.trim()?.lowercase() }.toSet()
-    val found = es.groupBy { it.kind }.filterKeys { it.lowercase() !in written }.map { (kind, hits) ->
-        Fact(kind, if (kind == "When") hits.take(3).joinToString(" · ") { it.text } else hits.first().text)
+    // where the plain reader already has every date ML Kit saw, and more of it (a whole range), its reading stands
+    val guess = facts.firstOrNull { it.label == "When" }?.value
+    val whole = guess != null && es.filter { it.kind == "When" }.all { guess.contains(it.text, true) }
+    val found = es.groupBy { it.kind }.filterKeys { it.lowercase() !in written && !(it == "When" && whole) }.map { (kind, hits) ->
+        Fact(
+            kind,
+            when {
+                kind != "When" -> hits.first().text
+                hits.size > 2 && hits.all { h -> h.text.any { it.isDigit() } } -> "${hits.first().text} – ${hits.last().text}"
+                else -> hits.take(3).joinToString(" · ") { it.text }
+            },
+        )
     }
     if (found.isEmpty()) return this
     val replaced = found.map { it.label.lowercase() }.toSet()

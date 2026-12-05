@@ -75,5 +75,5 @@ fun Block.entities(): List<EntHit> = (data["ent"] as? JsonArray).orEmpty().mapNo
     val o = e as? JsonObject ?: return@mapNotNull null
     val k = (o["k"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
     val t = (o["t"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-    EntHit(k, t, (o["ms"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong() ?: 0L)
+    EntHit(k, t, (o["ms"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toLong() ?: 0L).takeIf { plausible(k, t, body) }
 }
