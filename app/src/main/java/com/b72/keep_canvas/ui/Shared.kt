@@ -188,11 +188,17 @@ private class TuckClip(private val shape: androidx.compose.ui.graphics.Shape) : 
  * For a note page's bottom bar: while a card of ANOTHER note is flying (a related note settling back into this page, say), the bar is drawn above it,
  * the way the Home bar and buttons are, so the card passes under it instead of over it. When it is this page's own note that flies, the bar stays
  * inside the page with the rest of it, uncovered as the container grows.
+ *
+ * Never for a page that is on its way out: what is drawn over the screen ignores the page's fade, so the bar would stay
+ * solid over the list after its page had gone (two notes opened and closed in quick succession did this).
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun Modifier.aboveOtherFlights(ctx: SharedCtx, ownNoteId: String): Modifier =
-    with(ctx.st) { renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f, renderInOverlay = { Opening.cardFlight && (Opening.live["card-$ownNoteId"] ?: 0) < 2 }) }
+    with(ctx.st) { renderInSharedTransitionScopeOverlay(zIndexInOverlay = 10f, renderInOverlay = {
+        ctx.av.transition.targetState == androidx.compose.animation.EnterExitState.Visible &&
+            Opening.cardFlight && (Opening.live["card-$ownNoteId"] ?: 0) < 2
+    }) }
 
 /** The transition scope of the screen showing right now, so any card that opens a note can be a container without it being passed down. */
 @OptIn(ExperimentalSharedTransitionApi::class)

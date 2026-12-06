@@ -80,6 +80,8 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     // whatever leaves the stack, by whichever route: a note left blank is discarded
     fun tidy(gone: List<Screen>) {
         gone.filterIsInstance<Screen.Page>().forEach { page ->
+            // in the same frame as the page leaves, so none of its related cards can fly off to a tile on the list underneath
+            Opening.related.remove(page.id)
             repo.discardIfEmpty(page.id)
             if (com.b72.keep_canvas.data.Cloud.readMode(ctx) == 1) repo.readNow(page.id)
             if (draft == page.id) draft = null
@@ -117,17 +119,6 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     // anything but the tabs is showing
     val away = stack.size > 1
     androidx.compose.runtime.LaunchedEffect(away) { if (!away) Opening.clear() }
-    // a related card stays a container only while its two pages sit one on the other (so back shrinks into it), and a moment beyond
-    androidx.compose.runtime.LaunchedEffect(stack.toList()) {
-        if (Opening.related.isNotEmpty()) {
-            kotlinx.coroutines.delay(900)
-            Opening.related.keys.toList().forEach { from ->
-                val at = stack.indexOf(Screen.Page(from))
-                if (at < 0 || stack.getOrNull(at + 1) != Opening.related[from]?.let { Screen.Page(it) }) Opening.related.remove(from)
-            }
-        }
-    }
-
     val notesNow by androidx.compose.runtime.rememberUpdatedState(loaded?.library?.notes.orEmpty())
     WarmText(notesNow)
     Redraws("app")
@@ -159,6 +150,12 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                                 is Screen.Page -> {
                                     val note = loaded?.library?.notes?.firstOrNull { it.id == screen.id }
                                     val leaving = av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit
+                                    // the related card this page was left by stays a container until back has landed in it, then stops being one.
+                                    // (Keyed on having landed, so the tap that claims a card on a page already at rest does not undo itself.)
+                                    val landed = stack.lastOrNull() == screen && !av.transition.isRunning && av.transition.currentState == androidx.compose.animation.EnterExitState.Visible
+                                    LaunchedEffect(landed) {
+                                        if (landed && screen.id in Opening.related) { kotlinx.coroutines.delay(500); Opening.related.remove(screen.id) }
+                                    }
                                     // a note that is no longer there (restored state, another profile) does not leave a blank page behind
                                     LaunchedEffect(loaded != null && note == null) {
                                         if (loaded != null && note == null) { kotlinx.coroutines.delay(600); stack.remove(screen) }
