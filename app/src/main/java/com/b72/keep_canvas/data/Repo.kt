@@ -18,7 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** The notes the UI shows. Every change is written straight back to files/b72/notes.json. */
+/** The notes the UI shows. Every change is written straight back to the database (see [Store]). */
 class Repo(private val ctx: Context, private val scope: CoroutineScope) {
     companion object {
         /** One repository for the whole process. It must outlive the activity: a rotation, a theme change or a lock
@@ -83,7 +83,7 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
     /** Which profile holds a note, or null if none does (a reminder tapped for a note in another profile). */
     suspend fun profileOf(noteId: String): String? = withContext(Dispatchers.IO) {
         if (loaded?.library?.let { l -> l.notes.any { it.id == noteId } || l.archive.any { it.id == noteId } } == true) return@withContext profileId
-        Profiles.all.toList().firstOrNull { p -> p.id != profileId && runCatching { Profiles.file(ctx, p.id).readText().contains("\"id\":\"$noteId\"") }.getOrDefault(false) }?.id
+        Profiles.all.toList().firstOrNull { p -> p.id != profileId && Store.holds(ctx, p.id, noteId) }?.id
     }
 
     /** Moves a note into another profile's library (it keeps its tags and pictures) and takes it out of this one. */
@@ -91,7 +91,9 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
         val l = loaded?.library ?: return false
         val n = l.notes.firstOrNull { it.id == noteId } ?: return false
         if (target == profileId || Profiles.all.none { it.id == target }) return false
-        val there = Store.load(ctx, target).library
+        val other = Store.load(ctx, target)
+        if (other.error != null || loaded?.error != null) return false   // never write over notes that could not be read
+        val there = other.library
         if (there.notes.none { it.id == noteId }) Store.save(ctx, there.copy(notes = there.notes + n), target)
         TripAlerts.cancel(ctx, noteId)
         commit(l.copy(notes = l.notes.filter { it.id != noteId }))
@@ -105,6 +107,7 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
         if (id == Profiles.MAIN) return
         if (id == profileId) switchProfile(Profiles.MAIN)
         Profiles.remove(ctx, id)
+        Store.remove(ctx, id)
         cleanOrphans()
     }
 
@@ -121,9 +124,14 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
 
     /** Deletes picture files that no note, cut-out, sticker or placed item refers to any more (and are over a day old, so a note being written is safe). Returns the bytes freed. */
     suspend fun cleanOrphans(): Long = withContext(Dispatchers.IO) {
-        if (loaded?.library == null) return@withContext 0L
-        // a picture another profile uses stays: every profile's file is read, the open one from memory (it may not be saved yet)
-        val text = AppJson.encodeToString(Library.serializer(), loaded!!.library) + Profiles.files(ctx).filter { it != Profiles.file(ctx, profileId) }.joinToString("") { runCatching { it.readText() }.getOrDefault("") }
+        val now = loaded
+        if (now == null || now.error != null) return@withContext 0L
+        // a picture another profile uses stays, and so does one the old notes.json still names. The open library is also read from memory
+        // (it may not be saved yet). If any of it cannot be read, nothing is deleted.
+        Profiles.load(ctx)
+        val text = runCatching {
+            AppJson.encodeToString(Library.serializer(), now.library) + Profiles.all.toList().map { Store.allText(ctx, it.id) }.joinToString("\n")
+        }.getOrNull() ?: return@withContext 0L
         val cutoff = System.currentTimeMillis() - 24 * 3_600_000L
         var freed = 0L
         imageDir(ctx).listFiles()?.forEach { f ->
@@ -571,7 +579,7 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
 
     /** Adds the notes of a restored backup that are not here yet; existing notes are never overwritten. Returns how many were added. */
     fun merge(lib: Library): Int {
-        val cur = loaded?.library ?: return 0
+        val cur = loaded?.takeIf { it.error == null }?.library ?: return 0
         val have = (cur.notes + cur.archive + cur.trash).map { it.id }.toSet()
         val fresh = lib.notes.filter { it.id !in have }
         val freshArchive = lib.archive.filter { it.id !in have }
@@ -638,6 +646,7 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     private fun commit(lib: Library) {
+        if (loaded?.error != null) return   // the notes could not be read: writing what is in memory would replace them
         loaded = Loaded(lib, Source.Own)
         val pid = profileId   // a save that is still running when the profile changes goes to the profile it was made in
         scope.launch { Store.save(ctx, lib, pid); com.b72.keep_canvas.widget.TripWidget.refresh(ctx); com.b72.keep_canvas.widget.ArtifactWidget.refresh(ctx) }
