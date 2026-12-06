@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Checklist
@@ -150,6 +151,8 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
     var text by remember { mutableStateOf("") }
     var text2 by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    val drawing = remember { DrawState() }
+    var fullDraw by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Cand>>(emptyList()) }
     var err by remember { mutableStateOf("") }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
@@ -202,10 +205,16 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ if (initial != null) onClose() else mode = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                     Text(OPTS.first { it.id == m }.label, style = MaterialTheme.typography.titleLarge)
+                    // the drawing opens on a full screen, with pan and zoom, and what is drawn so far goes with it
+                    if (m == "draw") {
+                        Spacer(Modifier.weight(1f))
+                        IconButton({ fullDraw = true }) { Icon(Icons.Rounded.OpenInFull, "Open full screen") }
+                    }
                 }
+                if (m == "draw" && fullDraw) DrawEditor(repo, noteId, drawing, null, null, keepState = true, onBack = { fullDraw = false }, onSaved = { fullDraw = false; onClose() })
                 when (m) {
                     "audio" -> VoicePane(repo, noteId, onClose)
-                    "draw" -> DrawPane(repo, noteId, onClose)
+                    "draw" -> DrawPane(repo, noteId, drawing, onClose)
                     "text" -> {
                         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus), label = { Text("Title") }, singleLine = true)
                         OutlinedTextField(text2, { text2 = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Note") }, minLines = 4, maxLines = 10)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Draw
 import com.b72.keep_canvas.data.entities
 import com.b72.keep_canvas.data.trip
 import android.content.Intent
@@ -191,6 +192,8 @@ fun NotePage(
     Redraws("page")
     var adding by remember { mutableStateOf(addFirst != null) }
     var tagging by remember { mutableStateOf(false) }
+    // a photo or a drawing opened on the full-screen canvas: true when it is a drawing being changed, false when a photo is being drawn over
+    var drawing by remember { mutableStateOf<Pair<com.b72.keep_canvas.data.Block, Boolean>?>(null) }
 
 
     val ls = rememberLazyListState()
@@ -403,10 +406,15 @@ fun NotePage(
                             Spacer(Modifier.width(8.dp))
                             Text(if (photos.size == 1) "Photo" else "Photos")
                         }
-                        GroupedMenu(menu, { menu = false }, listOf(
+                        GroupedMenu(menu, { menu = false }, listOfNotNull(
                             MenuGroup("Photo", listOfNotNull(
                                 if (cut) MenuEntry(if (on) "Pop out: on" else "Pop out the subject", { menu = false; onSetData(pb.id, "pop", if (on) 0 else 1) }, Icons.Rounded.AutoAwesome) else null,
                             )),
+                            if (repo != null) MenuGroup("Draw", photos.take(8).mapIndexed { i, p ->
+                                val n = if (photos.size > 1) " ${i + 1}" else ""
+                                if (p.data["ink"] != null) MenuEntry("Edit drawing$n", { menu = false; drawing = p to true }, Icons.Rounded.Draw)
+                                else MenuEntry("Draw over photo$n", { menu = false; drawing = p to false }, Icons.Rounded.Draw)
+                            }) else null,
                             MenuGroup(null, listOfNotNull(
                                 if (repo != null) MenuEntry("Remove photo", { menu = false; repo.removeBlock(note.id, pb.id) }, Icons.Rounded.DeleteOutline, tint = MaterialTheme.colorScheme.error) else null,
                             )),
@@ -530,6 +538,10 @@ fun NotePage(
                 )
             },
         ) }
+        if (repo != null) drawing?.let { (b, editing) ->
+            val ds = remember(b.id, editing) { if (editing) drawStateOf(b) else DrawState() }
+            DrawEditor(repo, note.id, ds, if (editing) b.id else null, if (editing) null else b.path, keepState = false, onBack = { drawing = null }, onSaved = { drawing = null })
+        }
         if (repo != null) androidx.compose.animation.AnimatedVisibility(
             visible = adding, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None,
         ) { AddSheet(repo, note.id, hasList = note.blocks.any { it.kind == Kind.Checklist }, initial = addFirst, card = SharedCtx(shared.st, this)) { adding = false; onAddFirstDone() } }
