@@ -367,6 +367,12 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
         upsert(n.copy(blocks = n.blocks + b))
     }
 
+    /** Swaps one block for another (a drawing opened again and kept). */
+    fun replaceBlock(noteId: String, blockId: String, b: Block) {
+        val n = note(noteId) ?: return
+        upsert(n.copy(blocks = n.blocks.map { if (it.id == blockId) b else it }))
+    }
+
     fun removeBlock(noteId: String, blockId: String) {
         val n = note(noteId) ?: return
         upsert(n.copy(blocks = n.blocks.filterNot { it.id == blockId }))

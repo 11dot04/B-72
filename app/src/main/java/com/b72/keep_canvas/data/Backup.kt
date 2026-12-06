@@ -21,7 +21,7 @@ object Backup {
     private fun mediaName(path: String) = "${path.hashCode().toUInt()}_${File(path).name}"
 
     /** Block fields that hold a picture path besides [Block.path]. */
-    private val PATH_KEYS = listOf("cut", "icon")
+    private val PATH_KEYS = listOf("cut", "icon", "inkBg")
 
     /** Rewrites every picture path in the library (notes, archive, trash, stickers, canvas placements) through [f]. */
     private fun mapPaths(lib: Library, f: (String?) -> String?): Library {
