@@ -119,6 +119,11 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     // anything but the tabs is showing
     val away = stack.size > 1
     androidx.compose.runtime.LaunchedEffect(away) { if (!away) Opening.clear() }
+    // said once, after the notes have been moved (or could not be)
+    LaunchedEffect(loaded != null) {
+        if (loaded != null) com.b72.keep_canvas.data.Store.takeNotice(ctx)?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
+
     val notesNow by androidx.compose.runtime.rememberUpdatedState(loaded?.library?.notes.orEmpty())
     WarmText(notesNow)
     Redraws("app")
