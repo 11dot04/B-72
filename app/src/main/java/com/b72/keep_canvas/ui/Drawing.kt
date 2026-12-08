@@ -1,9 +1,17 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.b72.keep_canvas.ui
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,7 +21,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,26 +29,34 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -70,6 +85,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -78,17 +95,20 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.b72.keep_canvas.data.Block
 import com.b72.keep_canvas.data.INK_PAGE
 import com.b72.keep_canvas.data.Images
@@ -108,7 +128,60 @@ import kotlin.math.min
 
 /** Strokes are kept in page units: the page is this many wide, however large the screen it was drawn on. */
 private const val PAGE = INK_PAGE
-private val WIDTHS = listOf(8f, 20f, 44f)
+private val WIDTHS = listOf(5f, 9f, 15f, 24f, 38f, 56f)
+
+private val RED = Color(0xFFE53935)
+private val YELLOW = Color(0xFFFDD835)
+private val GREEN = Color(0xFF43A047)
+private val BLUE = Color(0xFF1E88E5)
+private val PURPLE = Color(0xFF8E24AA)
+private val BROWN = Color(0xFF6D4C41)
+private val DARK_INK = Color(0xFF1B1B1F)
+private val LIGHT_INK = Color(0xFFE6E1E5)
+
+/** Real pigments, the same on every theme. The first (null) is the automatic ink: dark on light paper, light on dark. */
+private val INKS: List<Color?> = listOf(null, RED, YELLOW, GREEN, BLUE, PURPLE, BROWN)
+
+private fun autoInk(paper: Color) = if (paper.luminance() > .5f) DARK_INK else LIGHT_INK
+
+/** The paper colours on offer; null is the theme's own. */
+private val PAPERS: List<Pair<String, Color?>> = listOf("Theme" to null, "White" to Color(0xFFFFFFFF), "Cream" to Color(0xFFF5EEDC), "Dark" to Color(0xFF16161A))
+private val PATTERNS = listOf("Plain", "Grid", "Dotted", "Ruled")
+
+/** x1, y1, x2, y2 for every line of the pattern on a page of [w] by [h]. */
+private fun patternLines(p: Int, w: Float, h: Float): FloatArray {
+    val out = ArrayList<Float>()
+    if (p == 1) {
+        var x = 50f
+        while (x < w) { out.add(x); out.add(0f); out.add(x); out.add(h); x += 50f }
+        var y = 50f
+        while (y < h) { out.add(0f); out.add(y); out.add(w); out.add(y); y += 50f }
+    } else if (p == 3) {
+        var y = 120f
+        while (y < h) { out.add(0f); out.add(y); out.add(w); out.add(y); y += 56f }
+    }
+    return out.toFloatArray()
+}
+
+/** x, y for every dot of the dotted pattern. */
+private fun patternDots(w: Float, h: Float): FloatArray {
+    val out = ArrayList<Float>()
+    var y = 50f
+    while (y < h) { var x = 50f; while (x < w) { out.add(x); out.add(y); x += 50f }; y += 50f }
+    return out.toFloatArray()
+}
+
+private fun DrawScope.drawPattern(p: Int, w: Float, h: Float, color: Color) {
+    if (p == 0) return
+    if (p == 2) {
+        val d = patternDots(w, h)
+        drawPoints(List(d.size / 2) { Offset(d[it * 2], d[it * 2 + 1]) }, PointMode.Points, color, 5f, StrokeCap.Round)
+    } else {
+        val l = patternLines(p, w, h)
+        var i = 0
+        while (i < l.size) { drawLine(color, Offset(l[i], l[i + 1]), Offset(l[i + 2], l[i + 3]), 2f); i += 4 }
+    }
+}
 
 private fun smooth(pts: List<Offset>): Path = Path().apply {
     if (pts.isEmpty()) return@apply
@@ -121,11 +194,13 @@ private fun smooth(pts: List<Offset>): Path = Path().apply {
     lineTo(pts.last().x, pts.last().y)
 }
 
+/** A highlighter stroke is the one with see-through ink: it also has a square end. */
 class Pen(val pts: List<Offset>, val color: Color, val width: Float) {
     val path: Path by lazy(LazyThreadSafetyMode.NONE) { smooth(pts) }
+    val flat: Boolean get() = color.alpha < .9f
 }
 
-enum class Tool { Pen, Erase }
+enum class Tool { Pen, Marker, Highlighter, Erase }
 
 /** Everything about a drawing in progress, so the small sheet and the full screen are two views of the same one. */
 @Stable
@@ -140,9 +215,12 @@ class DrawState {
     var aspectSet = false
     /** Null until set: the theme's paper. */
     var paper by mutableStateOf<Color?>(null)
+    var pattern by mutableIntStateOf(0)
     var ink by mutableIntStateOf(0)
-    var thick by mutableIntStateOf(1)
+    var thick by mutableIntStateOf(2)
     var tool by mutableStateOf(Tool.Pen)
+    /** Once a stylus has drawn here, fingers only move the page, so a resting palm leaves no marks. */
+    var stylusSeen = false
     /** A photo under the strokes (to draw over it, or to trace it), how solid it shows, and whether it stays in the saved picture. */
     var bgPath by mutableStateOf<String?>(null)
     var bgAlpha by mutableFloatStateOf(1f)
@@ -151,17 +229,43 @@ class DrawState {
     fun commit(next: List<Pen>) { undos.add(lines); redos.clear(); lines = next }
     fun undo() { undos.removeLastOrNull()?.let { redos.add(lines); lines = it } }
     fun redo() { redos.removeLastOrNull()?.let { undos.add(lines); lines = it } }
+
+    /** What a stroke is drawn in with the pen as it is set now, on [paper]. */
+    fun colorOn(paper: Color): Color {
+        val base = INKS.getOrNull(ink) ?: if (tool == Tool.Highlighter) YELLOW else autoInk(paper)
+        return if (tool == Tool.Highlighter) base.copy(alpha = .35f) else base
+    }
+
+    fun widthNow(): Float = WIDTHS[thick] * when (tool) { Tool.Marker -> 1.8f; Tool.Highlighter -> 3f; else -> 1f }
+
+    /** New paper: strokes in the automatic ink follow it, so dark ink is not left on dark paper. */
+    fun changePaper(to: Color?, theme: Color) {
+        val from = paper ?: theme
+        val now = to ?: theme
+        val a = autoInk(from); val b = autoInk(now)
+        if (a != b) {
+            fun m(l: List<Pen>) = l.map { if (it.color == a) Pen(it.pts, b, it.width) else it }
+            lines = m(lines)
+            for (i in undos.indices) undos[i] = m(undos[i])
+            for (i in redos.indices) redos[i] = m(redos[i])
+        }
+        paper = to
+    }
 }
 
 /** A drawing saved earlier, opened again: its strokes, paper, page and photo as they were. */
 fun drawStateOf(b: Block): DrawState = DrawState().apply {
     b.str("ink")?.let { s -> lines = InkData.decode(s).map { k -> Pen(List(k.xy.size / 2) { Offset(k.xy[it * 2], k.xy[it * 2 + 1]) }, Color(k.color), k.width) } }
     b.dbl("inkP")?.let { paper = Color(it.toInt()) }
+    b.dbl("inkG")?.let { pattern = it.toInt().coerceIn(0, PATTERNS.lastIndex) }
     b.dbl("inkAsp")?.let { aspect = it.toFloat().coerceIn(.5f, 2f); aspectSet = true }
     b.str("inkBg")?.let { bgPath = it }
     bgAlpha = (b.dbl("inkBgA") ?: 1.0).toFloat().coerceIn(.05f, 1f)
     bgKeep = (b.dbl("inkBgK") ?: 1.0) > .5
 }
+
+/** What the full-screen editor was asked to open: [replaceId] a saved drawing to change, [startBg] a photo to draw over, [keepState] the sheet's drawing, carried over. */
+class DrawJob(val state: DrawState, val replaceId: String?, val startBg: String?, val keepState: Boolean, val onSaved: () -> Unit = {})
 
 /** Where the page sits on the screen: scale and offset, moved by two fingers. */
 @Stable
@@ -170,24 +274,28 @@ class DrawView {
     var off by mutableStateOf(Offset.Zero)
     private var minSc = .05f
     private var lastSize = IntSize.Zero
-    private var lastMargin = 0f
+    private var lastInsets = floatArrayOf(0f, 0f, 0f, 0f)
+
     /** Puts the page back in the middle, whole. */
-    fun refit(aspect: Float) { if (lastSize.width > 0) fit(lastSize, aspect, lastMargin) }
-    fun fit(size: IntSize, aspect: Float, margin: Float) {
-        lastSize = size; lastMargin = margin
-        val s = min((size.width - 2 * margin) / PAGE, (size.height - 2 * margin) / (PAGE * aspect)).coerceAtLeast(.01f)
+    fun refit(aspect: Float) { if (lastSize.width > 0) fit(lastSize, aspect, lastInsets[0], lastInsets[1], lastInsets[2], lastInsets[3]) }
+
+    /** Fits the page into [size] less the space [l], [t], [r], [b] (pixels) kept clear at each side. */
+    fun fit(size: IntSize, aspect: Float, l: Float, t: Float, r: Float, b: Float) {
+        lastSize = size; lastInsets = floatArrayOf(l, t, r, b)
+        val aw = size.width - l - r; val ah = size.height - t - b
+        val s = min(aw / PAGE, ah / (PAGE * aspect)).coerceAtLeast(.01f)
         sc = s; minSc = s * .5f
-        off = Offset((size.width - PAGE * s) / 2f, (size.height - PAGE * aspect * s) / 2f)
+        off = Offset(l + (aw - PAGE * s) / 2f, t + (ah - PAGE * aspect * s) / 2f)
     }
+
     fun zoom(centre: Offset, by: Float, pan: Offset) {
         val n = (sc * by).coerceIn(minSc, minSc * 16f)
         off = centre - (centre - off) * (n / sc) + pan
         sc = n
     }
+
     fun toPage(p: Offset) = (p - off) / sc
 }
-
-private fun inkColors(cs: androidx.compose.material3.ColorScheme) = listOf(cs.onSurface, cs.primary, cs.error, cs.tertiary, cs.secondary, Color.Black, Color.White)
 
 private fun segDist(p: Offset, a: Offset, b: Offset): Float {
     val ab = b - a
@@ -214,19 +322,32 @@ private fun DrawScope.drawCover(img: ImageBitmap, w: Float, h: Float, alpha: Flo
 
 /**
  * The page and what is drawn on it. One finger draws (or erases); two fingers move and zoom the page. [fixed] keeps the page fitted to the
- * box, for the small sheet, where nothing moves.
+ * box, for the small sheet, where nothing moves. [insets] is the space kept clear of the page (for the bars floating over it); with [fill] a
+ * new page takes the shape of what is left.
  */
 @Composable
-fun DrawSurface(st: DrawState, view: DrawView, fixed: Boolean, backdrop: Color, modifier: Modifier = Modifier) {
+fun DrawSurface(
+    st: DrawState, view: DrawView, fixed: Boolean, backdrop: Color, modifier: Modifier = Modifier,
+    side: Dp = 0.dp, top: Dp = 0.dp, bottom: Dp = 0.dp, fill: Boolean = false,
+) {
     val cs = MaterialTheme.colorScheme
     val dens = LocalDensity.current
-    val inksNow by rememberUpdatedState(inkColors(cs))
-    val paper = st.paper ?: cs.surfaceContainerLowest
+    val theme = cs.surfaceContainerLowest
+    val paper = st.paper ?: theme
+    val paperNow by rememberUpdatedState(paper)
     val stNow by rememberUpdatedState(st)
     var size by remember { mutableStateOf(IntSize.Zero) }
     val img by produceState<ImageBitmap?>(null, st.bgPath) { value = st.bgPath?.let { Images.load(it, 1600) } }
-    val margin = if (fixed) 0f else with(dens) { 16.dp.toPx() }
-    LaunchedEffect(size, st.aspect) { if (size.width > 0) view.fit(size, st.aspect, margin) }
+    val l = with(dens) { side.toPx() }; val t = with(dens) { top.toPx() }; val b = with(dens) { bottom.toPx() }
+    LaunchedEffect(size, st.aspect) {
+        if (size.width > 0) {
+            if (fill && !st.aspectSet) {
+                st.aspect = ((size.height - t - b) / (size.width - 2 * l).coerceAtLeast(1f)).coerceIn(.6f, 1.6f)
+                st.aspectSet = true
+            }
+            view.fit(size, st.aspect, l, t, l, b)
+        }
+    }
     val eraseReach = with(dens) { 20.dp.toPx() }
     Canvas(
         modifier.background(backdrop).clipToBounds().onSizeChanged { size = it }
@@ -234,18 +355,25 @@ fun DrawSurface(st: DrawState, view: DrawView, fixed: Boolean, backdrop: Color, 
                 awaitEachGesture {
                     val s = stNow
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    if (down.type == PointerType.Stylus) s.stylusSeen = true
+                    // once a pen has been used, a finger only moves the page
+                    val fingerMoves = !fixed && s.stylusSeen && down.type == PointerType.Touch
                     val erasing = s.tool == Tool.Erase
                     val before = s.lines
-                    var multi = false
+                    var multi = fingerMoves
                     val reach = eraseReach / view.sc
                     fun wipe(at: Offset) { val keep = s.lines.filterNot { hits(it, at, reach) }; if (keep.size != s.lines.size) s.lines = keep }
-                    val first = view.toPage(down.position)
-                    if (erasing) wipe(first) else { s.live.clear(); s.live.add(first) }
+                    if (!fingerMoves) {
+                        val first = view.toPage(down.position)
+                        if (erasing) wipe(first) else { s.live.clear(); s.live.add(first) }
+                    }
                     down.consume()
                     do {
                         val ev = awaitPointerEvent()
                         val pressed = ev.changes.count { it.pressed }
-                        if (pressed >= 2 && !fixed) {
+                        // a hand resting beside a pen is not a second finger
+                        val twoFingers = pressed >= 2 && down.type != PointerType.Stylus
+                        if ((twoFingers || fingerMoves) && !fixed) {
                             // a second finger turns what was begun into moving the page: the stroke is dropped, an erase put back
                             if (!multi) { multi = true; s.live.clear(); s.lines = before }
                             view.zoom(ev.calculateCentroid(), ev.calculateZoom(), ev.calculatePan())
@@ -261,7 +389,7 @@ fun DrawSurface(st: DrawState, view: DrawView, fixed: Boolean, backdrop: Color, 
                     } while (ev.changes.any { it.pressed })
                     if (!multi) {
                         if (erasing) { if (s.lines !== before) { s.undos.add(before); s.redos.clear() } }
-                        else if (s.live.isNotEmpty()) s.commit(s.lines + Pen(s.live.toList(), inksNow[s.ink], WIDTHS[s.thick]))
+                        else if (s.live.isNotEmpty()) s.commit(s.lines + Pen(s.live.toList(), s.colorOn(paperNow), s.widthNow()))
                     }
                     s.live.clear()
                 }
@@ -272,12 +400,55 @@ fun DrawSurface(st: DrawState, view: DrawView, fixed: Boolean, backdrop: Color, 
             drawRect(paper, Offset.Zero, Size(PAGE, ph))
             img?.let { drawCover(it, PAGE, ph, st.bgAlpha) }
             clipRect(0f, 0f, PAGE, ph) {
-                for (l in st.lines) drawPath(l.path, l.color, style = Stroke(l.width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                if (st.live.isNotEmpty() && st.tool == Tool.Pen) drawPath(smooth(st.live.toList()), inksNow[st.ink], style = Stroke(WIDTHS[st.thick], cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPattern(st.pattern, PAGE, ph, autoInk(paper).copy(alpha = .16f))
+                for (p in st.lines) drawPath(p.path, p.color, style = Stroke(p.width, cap = if (p.flat) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
+                if (st.live.isNotEmpty() && st.tool != Tool.Erase) {
+                    val c = st.colorOn(paper)
+                    drawPath(smooth(st.live.toList()), c, style = Stroke(st.widthNow(), cap = if (c.alpha < .9f) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
+                }
             }
         }
     }
 }
+
+/** The picture of the page, written to [f] as a PNG. */
+private suspend fun renderTo(f: java.io.File, st: DrawState, paper: Color) {
+    val lines = st.lines
+    val w = 1400
+    val h = (w * st.aspect).toInt().coerceAtLeast(1)
+    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(bmp)
+    cv.drawColor(paper.toArgb())
+    cv.scale(w / PAGE, w / PAGE)
+    val bg = st.bgPath
+    if (bg != null && st.bgKeep) Images.load(bg, 1600)?.asAndroidBitmap()?.let { b ->
+        val ia = b.height.toFloat() / b.width
+        val a = st.aspect
+        val sw: Int; val sh: Int
+        if (ia > a) { sw = b.width; sh = (b.width * a).toInt() } else { sh = b.height; sw = (b.height / a).toInt() }
+        val x = (b.width - sw) / 2; val y = (b.height - sh) / 2
+        val p = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = (st.bgAlpha * 255).toInt().coerceIn(0, 255) }
+        cv.drawBitmap(b, android.graphics.Rect(x, y, x + sw, y + sh), android.graphics.RectF(0f, 0f, PAGE, PAGE * a), p)
+    }
+    val ph = PAGE * st.aspect
+    val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = autoInk(paper).copy(alpha = .16f).toArgb(); strokeWidth = 2f; style = android.graphics.Paint.Style.STROKE
+    }
+    if (st.pattern == 2) {
+        ink.strokeWidth = 5f; ink.strokeCap = android.graphics.Paint.Cap.ROUND
+        cv.drawPoints(patternDots(PAGE, ph), ink)
+    } else if (st.pattern != 0) cv.drawLines(patternLines(st.pattern, PAGE, ph), ink)
+    for (l in lines) {
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE; strokeWidth = l.width; color = l.color.toArgb()
+            strokeCap = if (l.flat) android.graphics.Paint.Cap.SQUARE else android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        cv.drawPath(l.path.asAndroidPath(), p)
+    }
+    f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+}
+
+private fun inkText(st: DrawState) = st.lines.map { l -> l.pts.map { it.x to it.y } }
 
 /**
  * Renders the drawing to a picture and returns the block that holds it. The strokes, paper, page and photo go with it ([drawStateOf] reads them
@@ -285,58 +456,85 @@ fun DrawSurface(st: DrawState, view: DrawView, fixed: Boolean, backdrop: Color, 
  */
 suspend fun keepDrawing(ctx: Context, st: DrawState, paper: Color, id: String): Block? = withContext(Dispatchers.IO) {
     val lines = st.lines
-    val said = com.b72.keep_canvas.data.InkText.read(lines.map { l -> l.pts.map { it.x to it.y } })?.takeIf { t -> t.count { it.isLetterOrDigit() } >= 3 }.orEmpty()
+    val said = com.b72.keep_canvas.data.InkText.read(inkText(st))?.takeIf { t -> t.count { it.isLetterOrDigit() } >= 3 }.orEmpty()
     runCatching {
-        val w = 1400
-        val h = (w * st.aspect).toInt().coerceAtLeast(1)
-        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-        val cv = android.graphics.Canvas(bmp)
-        cv.drawColor(paper.toArgb())
-        cv.scale(w / PAGE, w / PAGE)
-        val bg = st.bgPath
-        if (bg != null && st.bgKeep) Images.load(bg, 1600)?.asAndroidBitmap()?.let { b ->
-            val ia = b.height.toFloat() / b.width
-            val a = st.aspect
-            val sw: Int; val sh: Int
-            if (ia > a) { sw = b.width; sh = (b.width * a).toInt() } else { sh = b.height; sw = (b.height / a).toInt() }
-            val x = (b.width - sw) / 2; val y = (b.height - sh) / 2
-            val p = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = (st.bgAlpha * 255).toInt().coerceIn(0, 255) }
-            cv.drawBitmap(b, android.graphics.Rect(x, y, x + sw, y + sh), android.graphics.RectF(0f, 0f, PAGE, PAGE * a), p)
-        }
-        for (l in lines) {
-            val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                style = android.graphics.Paint.Style.STROKE; strokeWidth = l.width; color = l.color.toArgb()
-                strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
-            }
-            cv.drawPath(l.path.asAndroidPath(), p)
-        }
         val f = java.io.File(imageDir(ctx), "${System.currentTimeMillis()}_draw.png")
-        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        renderTo(f, st, paper)
+        val bg = st.bgPath
         val strokes = lines.map { l -> InkStroke(l.color.toArgb(), l.width, FloatArray(l.pts.size * 2) { i -> if (i % 2 == 0) l.pts[i / 2].x else l.pts[i / 2].y }) }
         val extra = buildMap<String, kotlinx.serialization.json.JsonElement> {
             put("ink", JsonPrimitive(InkData.encode(strokes)))
             put("inkP", JsonPrimitive(paper.toArgb()))
+            put("inkG", JsonPrimitive(st.pattern))
             put("inkAsp", JsonPrimitive(st.aspect.toDouble()))
             if (bg != null) { put("inkBg", JsonPrimitive(bg)); put("inkBgA", JsonPrimitive(st.bgAlpha.toDouble())); put("inkBgK", JsonPrimitive(if (st.bgKeep) 1 else 0)) }
         }
-        newBlock(Kind.Photo, id, path = f.path, aspect = st.aspect.toDouble().coerceIn(.6, 1.4))
+        newBlock(Kind.Photo, id, path = f.path, aspect = st.aspect.toDouble().coerceIn(.6, 1.6))
             .let { b -> b.copy(data = b.data + mapOf("ocr" to JsonPrimitive(said), "ocrV" to JsonPrimitive(com.b72.keep_canvas.data.OCR_V), "lbl" to JsonPrimitive("drawing"), "cutV" to JsonPrimitive(99.0)) + extra) }
     }.getOrNull()
 }
 
+/** An eraser, since the icon set has none that reads as one. */
+private val EraserIcon: ImageVector by lazy {
+    ImageVector.Builder("Eraser", 24.dp, 24.dp, 24f, 24f).addPath(
+        addPathNodes("M16.24,3.56L21.19,8.5C21.97,9.29 21.97,10.55 21.19,11.34L12,20.53C10.44,22.09 7.91,22.09 6.34,20.53L2.81,17C2.03,16.21 2.03,14.95 2.81,14.16L13.41,3.56C14.2,2.78 15.46,2.78 16.24,3.56M4.22,15.58L7.76,19.11C8.54,19.9 9.8,19.9 10.59,19.11L14.12,15.58L9.17,10.63L4.22,15.58Z"),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
+
+private val TOOLS = listOf(
+    Triple(Tool.Pen, Icons.Rounded.Draw, "Pen"), Triple(Tool.Marker, Icons.Rounded.Gesture, "Marker"),
+    Triple(Tool.Highlighter, Icons.Rounded.Highlight, "Highlighter"), Triple(Tool.Erase, EraserIcon, "Eraser"),
+)
+
+/** The ink swatches: the chosen one is drawn larger, as in a paint box. */
+@Composable
+private fun InkRow(st: DrawState, paper: Color, count: Int = INKS.size) {
+    val cs = MaterialTheme.colorScheme
+    val ticks = rememberTicks()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        INKS.take(count).forEachIndexed { i, c ->
+            val on = i == st.ink && st.tool != Tool.Erase
+            val shown = c ?: autoInk(paper)
+            Box(
+                Modifier.size(if (on) 40.dp else 30.dp).clip(CircleShape).background(shown)
+                    .border(if (on) 3.dp else 1.dp, if (on) cs.primary else cs.outlineVariant, CircleShape)
+                    .clickable(onClickLabel = "Ink") { ticks.tick(); st.ink = i; if (st.tool == Tool.Erase) st.tool = Tool.Pen },
+            )
+        }
+    }
+}
+
+/** The pen sizes, each drawn as big as the line it makes. */
+@Composable
+private fun SizeRow(st: DrawState, which: List<Int> = WIDTHS.indices.toList()) {
+    val cs = MaterialTheme.colorScheme
+    val ticks = rememberTicks()
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        which.forEach { i ->
+            val dot = (WIDTHS[i] / 2.8f).coerceIn(3f, 22f)
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(if (i == st.thick) cs.secondaryContainer else Color.Transparent)
+                    .clickable(onClickLabel = "Pen size") { ticks.tick(); st.thick = i },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(dot.dp).clip(CircleShape).background(if (i == st.thick) cs.onSecondaryContainer else cs.onSurfaceVariant)) }
+        }
+    }
+}
+
 /**
  * A small sheet to draw on with a finger. Keeping it saves the drawing as a picture and adds it to the note like any photo, so it sits in the
- * same carousel, can be opened full screen and goes into a backup with the rest. The corner button opens the same drawing on a full screen.
+ * same carousel, can be opened full screen and goes into a backup with the rest. [onExpand] opens the same drawing on the full screen.
  */
 @Composable
 fun DrawPane(repo: Repo, noteId: String, st: DrawState, onClose: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val inks = inkColors(cs).take(5)
     val view = remember { DrawView() }
     var box by remember { mutableStateOf(IntSize.Zero) }
     var saving by remember { mutableStateOf(false) }
+    val paper = st.paper ?: cs.surfaceContainerLowest
     LaunchedEffect(Unit) { com.b72.keep_canvas.data.InkText.warm() }
     // the first look of the page fills the sheet; after that its shape is the drawing's own
     LaunchedEffect(box) { if (!st.aspectSet && box.width > 0) { st.aspect = box.height.toFloat() / box.width; st.aspectSet = true } }
@@ -347,61 +545,68 @@ fun DrawPane(repo: Repo, noteId: String, st: DrawState, onClose: () -> Unit) {
             if (st.lines.isEmpty() && st.live.isEmpty()) Text("Draw here", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            inks.forEachIndexed { i, c ->
-                Box(Modifier.size(30.dp).clip(CircleShape).background(c).border(if (i == st.ink) 3.dp else 0.dp, cs.secondaryContainer, CircleShape).clickable(onClickLabel = "Ink") { st.ink = i; st.tool = Tool.Pen })
-            }
+            InkRow(st, paper, count = 6)
             Spacer(Modifier.weight(1f))
             IconButton({ st.undo() }, enabled = st.undos.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
             IconButton({ st.redo() }, enabled = st.redos.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SizeDots(st)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SizeRow(st, listOf(1, 2, 3, 4))
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = {
                     if (st.lines.isEmpty() || saving) return@Button
                     saving = true
                     scope.launch {
-                        val block = keepDrawing(ctx, st, st.paper ?: cs.surfaceContainerLowest, "d${System.nanoTime()}")
+                        val block = keepDrawing(ctx, st, paper, "d${System.nanoTime()}")
                         block?.let { repo.appendBlock(noteId, it) }
                         onClose()
                     }
                 },
                 enabled = st.lines.isNotEmpty() && !saving,
-            ) { Text("Keep") }
+            ) { Text("Keep", maxLines = 1, softWrap = false) }
+        }
+    }
+}
+
+/** The full-screen drawing, over the note page in the same frame (inset and rounded like the page), growing out of it and shrinking back. */
+@Composable
+fun DrawOverlay(job: DrawJob?, repo: Repo, noteId: String, pal: NotePalette, onClose: () -> Unit) {
+    val last = remember { mutableStateOf<DrawJob?>(null) }
+    if (job != null) last.value = job
+    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val fx = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    AnimatedVisibility(
+        visible = job != null,
+        enter = fadeIn(fx) + scaleIn(spatial, initialScale = .92f),
+        exit = fadeOut(fx) + scaleOut(spatial, targetScale = .96f),
+    ) {
+        last.value?.let { j ->
+            Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(28.dp)).background(pal.bg)) {
+                    DrawEditor(repo, noteId, j, pal, onClose)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SizeDots(st: DrawState) {
-    val cs = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        WIDTHS.forEachIndexed { i, w ->
-            val dp = (w / 2.5f).coerceIn(3f, 16f)
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).background(if (i == st.thick) cs.secondaryContainer else Color.Transparent).clickable(onClickLabel = "Pen size") { st.thick = i },
-                contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size((dp + 4f).dp).clip(CircleShape).background(cs.onSurface)) }
-        }
-    }
-}
-
-/**
- * The drawing on a full screen. Opened from the sheet's corner button it carries that drawing over ([keepState]: leaving just goes back to it);
- * opened on a saved drawing ([replaceId]) keeping replaces that picture; opened on a photo ([startBg]) it starts with the photo under the
- * strokes and keeping adds a new picture, the photo itself untouched.
- */
-@Composable
-fun DrawEditor(repo: Repo, noteId: String, st: DrawState, replaceId: String?, startBg: String?, keepState: Boolean, onBack: () -> Unit, onSaved: () -> Unit) {
+private fun DrawEditor(repo: Repo, noteId: String, job: DrawJob, pal: NotePalette, onClose: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val view = remember { DrawView() }
-    val inks = inkColors(cs)
+    val ticks = rememberTicks()
+    val st = job.state
+    val view = remember(job) { DrawView() }
+    // 0 nothing, 1 colours and sizes, 2 the photo under the strokes
+    var panel by remember(job) { mutableIntStateOf(1) }
+    var menu by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var leave by remember { mutableStateOf(false) }
-    var photos by remember { mutableStateOf(false) }
+    val theme = cs.surfaceContainerLowest
+    val paper = st.paper ?: theme
     val mine = repo.note(noteId)?.photos.orEmpty().mapNotNull { it.path }
 
     fun useBg(path: String?) {
@@ -410,59 +615,103 @@ fun DrawEditor(repo: Repo, noteId: String, st: DrawState, replaceId: String?, st
             st.bgPath = path
         }
     }
-    LaunchedEffect(Unit) { com.b72.keep_canvas.data.InkText.warm(); if (startBg != null && st.bgPath == null) useBg(startBg) }
+    LaunchedEffect(job) { com.b72.keep_canvas.data.InkText.warm(); if (job.startBg != null && st.bgPath == null) { useBg(job.startBg); panel = 2 } }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { repo.importPhoto(uri, "t${System.nanoTime()}")?.path?.let { useBg(it) } }
     }
-    val ask: () -> Unit = { if (keepState || st.undos.isEmpty()) { onBack() } else { leave = true } }
-
-    Dialog(onDismissRequest = ask, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize(), color = cs.surface) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(ask) { Icon(Icons.Rounded.Close, "Close") }
-                    Text(if (replaceId != null) "Edit drawing" else "Drawing", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp))
-                    Spacer(Modifier.weight(1f))
-                    IconButton({ st.undo() }, enabled = st.undos.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
-                    IconButton({ st.redo() }, enabled = st.redos.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
-                    Spacer(Modifier.width(4.dp))
-                    Button(
-                        onClick = {
-                            if (saving || (st.lines.isEmpty() && replaceId == null)) return@Button
-                            saving = true
-                            scope.launch {
-                                val b = keepDrawing(ctx, st, st.paper ?: cs.surfaceContainerLowest, replaceId ?: "d${System.nanoTime()}")
-                                if (b == null) { saving = false; return@launch }
-                                if (replaceId != null) repo.replaceBlock(noteId, replaceId, b) else repo.appendBlock(noteId, b)
-                                onSaved()
-                            }
-                        },
-                        enabled = !saving && (st.lines.isNotEmpty() || replaceId != null),
-                    ) { Text("Keep") }
+    val ask: () -> Unit = { if (job.keepState || st.undos.isEmpty()) { onClose() } else { leave = true } }
+    BackHandler(onBack = ask)
+    val save: () -> Unit = {
+        if (!saving && (st.lines.isNotEmpty() || job.replaceId != null)) {
+            saving = true
+            scope.launch {
+                val b = keepDrawing(ctx, st, paper, job.replaceId ?: "d${System.nanoTime()}")
+                if (b == null) { saving = false }
+                else {
+                    if (job.replaceId != null) repo.replaceBlock(noteId, job.replaceId, b) else repo.appendBlock(noteId, b)
+                    job.onSaved(); onClose()
                 }
-                DrawSurface(st, view, fixed = false, backdrop = cs.surfaceContainer, modifier = Modifier.weight(1f).fillMaxWidth())
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(cs.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilterChip(st.tool == Tool.Pen, { st.tool = Tool.Pen }, { Text("Pen") })
-                        FilterChip(st.tool == Tool.Erase, { st.tool = Tool.Erase }, { Text("Erase") })
-                        inks.forEachIndexed { i, c ->
-                            Box(Modifier.size(30.dp).clip(CircleShape).background(c).border(if (i == st.ink && st.tool == Tool.Pen) 3.dp else 1.dp, if (i == st.ink && st.tool == Tool.Pen) cs.primary else cs.outlineVariant, CircleShape).clickable(onClickLabel = "Ink") { st.ink = i; st.tool = Tool.Pen })
-                        }
-                        SizeDots(st)
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // the page keeps clear of the bars floating over it, and a new one takes the shape of what is left
+        DrawSurface(st, view, fixed = false, backdrop = pal.bg, modifier = Modifier.fillMaxSize(), side = 16.dp, top = 64.dp, bottom = 96.dp, fill = true)
+
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalIconButton(ask) { Icon(Icons.Rounded.Close, "Close") }
+            Text(if (job.replaceId != null) "Edit drawing" else "Drawing", style = MaterialTheme.typography.titleMedium, color = pal.fg, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            FilledTonalIconButton({ st.undo() }, enabled = st.undos.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
+            FilledTonalIconButton({ st.redo() }, enabled = st.redos.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
+            Box {
+                FilledTonalIconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                GroupedMenu(menu, { menu = false }, listOf(
+                    MenuGroup("Paper", PAPERS.map { (name, c) ->
+                        MenuEntry(name, { st.changePaper(c, theme) }, trailing = if (st.paper == c) Icons.Rounded.Check else null)
+                    }),
+                    MenuGroup("Pattern", PATTERNS.mapIndexed { i, name ->
+                        MenuEntry(name, { st.pattern = i }, trailing = if (st.pattern == i) Icons.Rounded.Check else null)
+                    }),
+                    MenuGroup("Page", listOf(
+                        MenuEntry("Fit page to screen", { menu = false; view.refit(st.aspect) }),
+                        MenuEntry("Square", { menu = false; st.aspect = 1f; st.aspectSet = true }),
+                        MenuEntry("Tall", { menu = false; st.aspect = 1.5f; st.aspectSet = true }),
+                        MenuEntry("Wide", { menu = false; st.aspect = .7f; st.aspectSet = true }),
+                        MenuEntry(if (st.bgPath == null) "Photo under the strokes" else "Photo settings", { menu = false; panel = 2 }),
+                    )),
+                    MenuGroup(null, listOf(
+                        MenuEntry("Copy text from drawing", {
+                            menu = false
+                            scope.launch {
+                                val t = withContext(Dispatchers.IO) { com.b72.keep_canvas.data.InkText.read(inkText(st)) }.orEmpty().trim()
+                                if (t.isEmpty()) android.widget.Toast.makeText(ctx, "No handwriting found", android.widget.Toast.LENGTH_SHORT).show()
+                                else {
+                                    ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("drawing", t))
+                                    android.widget.Toast.makeText(ctx, "Text copied", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }),
+                        MenuEntry("Share as image", {
+                            menu = false
+                            scope.launch {
+                                val f = java.io.File(java.io.File(ctx.cacheDir, "scans").apply { mkdirs() }, "drawing_${System.currentTimeMillis()}.png")
+                                runCatching {
+                                    withContext(Dispatchers.IO) { renderTo(f, st, paper) }
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "image/png"; putExtra(android.content.Intent.EXTRA_STREAM, uri); addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    ctx.startActivity(android.content.Intent.createChooser(send, null))
+                                }
+                            }
+                        }),
+                        MenuEntry("Clear the page", { menu = false; if (st.lines.isNotEmpty()) st.commit(emptyList()) }, tint = cs.error),
+                    )),
+                ))
+            }
+        }
+
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp, start = 12.dp, end = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AnimatedVisibility(panel == 1, enter = fadeIn() + scaleIn(initialScale = .9f), exit = fadeOut() + scaleOut(targetScale = .9f)) {
+                Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainerHigh, shadowElevation = 3.dp) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        InkRow(st, paper)
+                        SizeRow(st)
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Square" to 1f, "Portrait" to 1.4f, "Landscape" to .7f).forEach { (name, a) ->
-                            FilterChip(kotlin.math.abs(st.aspect - a) < .01f, { st.aspect = a; st.aspectSet = true }, { Text(name) })
-                        }
-                        FilterChip(photos || st.bgPath != null, { photos = !photos }, { Text("Photo") }, leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp)) })
-                        androidx.compose.material3.AssistChip({ view.refit(st.aspect) }, { Text("Fit") })
-                    }
-                    if (photos || st.bgPath != null) {
-                        LazyRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item { TextButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.height(64.dp)) { Text("Gallery") } }
-                            if (st.bgPath != null) item { TextButton({ useBg(null) }, Modifier.height(64.dp)) { Text("None") } }
+                }
+            }
+            AnimatedVisibility(panel == 2, enter = fadeIn() + scaleIn(initialScale = .9f), exit = fadeOut() + scaleOut(targetScale = .9f)) {
+                Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainerHigh, shadowElevation = 3.dp) {
+                    Column(Modifier.padding(14.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            item { TextButton({ gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Gallery") } }
+                            if (st.bgPath != null) item { TextButton({ useBg(null) }) { Text("None") } }
                             items(mine) { p ->
-                                PhotoImage(p, 300, false, cs.primary, Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).border(if (p == st.bgPath) 3.dp else 0.dp, cs.primary, RoundedCornerShape(14.dp)).clickable(onClickLabel = "Use this photo") { useBg(p) })
+                                PhotoImage(p, 300, false, cs.primary, Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).border(if (p == st.bgPath) 3.dp else 0.dp, cs.primary, RoundedCornerShape(14.dp)).clickable(onClickLabel = "Use this photo") { useBg(p) })
                             }
                         }
                         if (st.bgPath != null) {
@@ -479,13 +728,33 @@ fun DrawEditor(repo: Repo, noteId: String, st: DrawState, replaceId: String?, st
                     }
                 }
             }
+            // high emphasis, since this is a page in edit mode; Keep is the bar's own button
+            HorizontalFloatingToolbar(
+                expanded = true,
+                floatingActionButton = {
+                    FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = { ticks.tick(); save() }) { Icon(Icons.Rounded.Check, "Keep drawing") }
+                },
+                colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            ) {
+                TOOLS.forEach { (tool, icon, label) ->
+                    IconToggleButton(
+                        checked = st.tool == tool,
+                        onCheckedChange = {
+                            ticks.tick()
+                            // the chosen tool again folds the colours and sizes away
+                            if (st.tool == tool) panel = if (panel == 1) 0 else 1 else { st.tool = tool; if (panel == 2) panel = 1 }
+                        },
+                        colors = IconButtonDefaults.iconToggleButtonColors(checkedContainerColor = cs.primary, checkedContentColor = cs.onPrimary),
+                    ) { Icon(icon, label) }
+                }
+            }
         }
     }
     if (leave) AlertDialog(
         onDismissRequest = { leave = false },
         title = { Text("Leave without keeping?") },
         text = { Text("The changes to this drawing will be lost.") },
-        confirmButton = { TextButton({ leave = false; onBack() }) { Text("Leave", color = cs.error) } },
+        confirmButton = { TextButton({ leave = false; onClose() }) { Text("Leave", color = cs.error) } },
         dismissButton = { TextButton({ leave = false }) { Text("Keep drawing") } },
     )
 }

@@ -136,7 +136,7 @@ private fun AddCard(card: SharedCtx?, visible: Boolean, onClose: () -> Unit, con
 
 /** The plus menu of the note page: everything that can be added to a note, without leaving it. */
 @Composable
-fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = null, card: SharedCtx? = null, onDone: () -> Unit) {
+fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = null, card: SharedCtx? = null, onExpandDraw: ((DrawState) -> Unit)? = null, onDone: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     // the card plays its exit before it is really gone (when it is not a container that shrinks back into its toolbar)
@@ -152,7 +152,6 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
     var text2 by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val drawing = remember { DrawState() }
-    var fullDraw by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Cand>>(emptyList()) }
     var err by remember { mutableStateOf("") }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
@@ -206,12 +205,11 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
                     IconButton({ if (initial != null) onClose() else mode = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                     Text(OPTS.first { it.id == m }.label, style = MaterialTheme.typography.titleLarge)
                     // the drawing opens on a full screen, with pan and zoom, and what is drawn so far goes with it
-                    if (m == "draw") {
+                    if (m == "draw" && onExpandDraw != null) {
                         Spacer(Modifier.weight(1f))
-                        IconButton({ fullDraw = true }) { Icon(Icons.Rounded.OpenInFull, "Open full screen") }
+                        IconButton({ onExpandDraw(drawing) }) { Icon(Icons.Rounded.OpenInFull, "Open full screen") }
                     }
                 }
-                if (m == "draw" && fullDraw) DrawEditor(repo, noteId, drawing, null, null, keepState = true, onBack = { fullDraw = false }, onSaved = { fullDraw = false; onClose() })
                 when (m) {
                     "audio" -> VoicePane(repo, noteId, onClose)
                     "draw" -> DrawPane(repo, noteId, drawing, onClose)

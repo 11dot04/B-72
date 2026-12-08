@@ -193,7 +193,7 @@ fun NotePage(
     var adding by remember { mutableStateOf(addFirst != null) }
     var tagging by remember { mutableStateOf(false) }
     // a photo or a drawing opened on the full-screen canvas: true when it is a drawing being changed, false when a photo is being drawn over
-    var drawing by remember { mutableStateOf<Pair<com.b72.keep_canvas.data.Block, Boolean>?>(null) }
+    var drawing by remember { mutableStateOf<DrawJob?>(null) }
 
 
     val ls = rememberLazyListState()
@@ -257,10 +257,6 @@ fun NotePage(
         val lay = if (title.isNotEmpty()) rememberTitleLay(title, wPx, note.id, style = note.layout) else null
         // a watermark, for some notes: a faint one-colour emoji for what the title is about, half off the bottom right corner, under the words
         val mark = remember(note.id, note.title, note.tags) { Glyphs.forNote(note.id, note.title, note.tags, note.blocks.filter { it.kind == Kind.Text }.joinToString(" ") { it.body }) }
-        if (mark != null) GlyphMark(
-            mark, 112.dp, pal.fg.copy(alpha = .09f),
-            Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 30.dp).graphicsLayer { rotationZ = ((note.id.hashCode() and 0xff) % 25 - 12).toFloat() },
-        )
 
         // the line being typed is kept near the middle, so neither the keyboard nor the formatting strip ever covers it
         val richNow by androidx.compose.runtime.rememberUpdatedState(rich)
@@ -356,7 +352,7 @@ fun NotePage(
                         b.path!!, 1200, tint, pal.primary,
                         Modifier
                             .fillMaxWidth()
-                            .aspectRatio((1 / b.aspect).toFloat().coerceIn(.7f, 1.6f))
+                            .aspectRatio((1 / b.aspect).toFloat().coerceIn(.625f, 1.6f))
                             .shared(shared, "img-${note.id}")
                             .clip(RoundedCornerShape(28.dp))
                             .clickable(onClickLabel = "View photo") { viewer = 0 },
@@ -412,8 +408,8 @@ fun NotePage(
                             )),
                             if (repo != null) MenuGroup("Draw", photos.take(8).mapIndexed { i, p ->
                                 val n = if (photos.size > 1) " ${i + 1}" else ""
-                                if (p.data["ink"] != null) MenuEntry("Edit drawing$n", { menu = false; drawing = p to true }, Icons.Rounded.Draw)
-                                else MenuEntry("Draw over photo$n", { menu = false; drawing = p to false }, Icons.Rounded.Draw)
+                                if (p.data["ink"] != null) MenuEntry("Edit drawing$n", { menu = false; drawing = DrawJob(drawStateOf(p), p.id, null, false) }, Icons.Rounded.Draw)
+                                else MenuEntry("Draw over photo$n", { menu = false; drawing = DrawJob(DrawState(), null, p.path, false) }, Icons.Rounded.Draw)
                             }) else null,
                             MenuGroup(null, listOfNotNull(
                                 if (repo != null) MenuEntry("Remove photo", { menu = false; repo.removeBlock(note.id, pb.id) }, Icons.Rounded.DeleteOutline, tint = MaterialTheme.colorScheme.error) else null,
@@ -455,6 +451,16 @@ fun NotePage(
             // the chosen tags sit at the bottom right of the page, beside the word count
             if (words >= 20 || note.tags.isNotEmpty()) item(key = "count") {
                 ChosenTags(note.tags, if (words >= 20) "$words words · ${max(1, words / 200)} min read" else null, pal, onRemoveTag, onTag, Modifier.padding(top = 10.dp))
+            }
+            // what the note is about, drawn at its end in the note's accent, at the right and a little off the page, like an illustration in a book
+            if (mark != null) item(key = "mark") {
+                Box(Modifier.fillMaxWidth().height(132.dp)) {
+                    GlyphMark(
+                        mark, 128.dp, pal.primary.copy(alpha = .34f),
+                        Modifier.align(Alignment.BottomEnd).offset(x = 22.dp, y = 6.dp).graphicsLayer { rotationZ = ((note.id.hashCode() and 0xff) % 25 - 12).toFloat() },
+                        weight = 400,
+                    )
+                }
             }
             if (related.isNotEmpty()) item { RelatedMosaic(note.id, related, pal, onOpenNote, Modifier.padding(top = 28.dp)) }
             }
@@ -538,13 +544,16 @@ fun NotePage(
                 )
             },
         ) }
-        if (repo != null) drawing?.let { (b, editing) ->
-            val ds = remember(b.id, editing) { if (editing) drawStateOf(b) else DrawState() }
-            DrawEditor(repo, note.id, ds, if (editing) b.id else null, if (editing) null else b.path, keepState = false, onBack = { drawing = null }, onSaved = { drawing = null })
-        }
         if (repo != null) androidx.compose.animation.AnimatedVisibility(
             visible = adding, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None,
-        ) { AddSheet(repo, note.id, hasList = note.blocks.any { it.kind == Kind.Checklist }, initial = addFirst, card = SharedCtx(shared.st, this)) { adding = false; onAddFirstDone() } }
+        ) {
+            AddSheet(
+                repo, note.id, hasList = note.blocks.any { it.kind == Kind.Checklist }, initial = addFirst, card = SharedCtx(shared.st, this),
+                onExpandDraw = { st -> drawing = DrawJob(st, null, null, true) { adding = false; onAddFirstDone() } },
+            ) { adding = false; onAddFirstDone() }
+        }
+        // after the add card, so it is drawn over it: the drawing on the full screen, in the page's own frame
+        if (repo != null) DrawOverlay(drawing, repo, note.id, pal, onClose = { drawing = null })
         // while words are being typed: the formatting strip over the keyboard, with a tick to finish
         rich?.let { r ->
             val fm = androidx.compose.ui.platform.LocalFocusManager.current
