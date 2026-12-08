@@ -134,7 +134,7 @@ val CUT_KEYS = setOf(
     "spans", "indent", "stats", "src",
     "trip", "tripH", "aiH", "aiSum", "aiTags", "aiFacts", "aiTitle",
     // a drawing's strokes and its photo, kept so it can be opened again
-    "ink", "inkP", "inkAsp", "inkBg", "inkBgA", "inkBgK",
+    "ink", "inkP", "inkG", "inkAsp", "inkBg", "inkBgA", "inkBgK",
 )
 
 /** What counts as a change by the person: not canvas positions, reminders, or the background readers' results. */
