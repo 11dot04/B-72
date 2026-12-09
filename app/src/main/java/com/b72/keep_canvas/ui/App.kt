@@ -227,7 +227,7 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                                         4 -> ShotsScreen()
                                         3 -> StickersScreen(repo, loaded, onBack = { tab = 0 }, onCanvas = { canvas(it) })
                                         else -> androidx.compose.runtime.key(repo.profileId) { HomeScreen(repo, loaded, grid, shared,
-                                            onSwitchProfile = { switchTo(it) }, onNewProfile = { n, h -> scope.launch { closeAll(); tab = 0; repo.addProfile(n, h) } }, onDeleteProfile = { scope.launch { closeAll(); repo.removeProfile(it) } }, onOpen = { show(it) }, onAdd = { begin(it, null) }, onTag = { canvas(it) }, tab = tab, onTab = { tab = it },
+                                            onSwitchProfile = { switchTo(it) }, onNewProfile = { n, h, k -> scope.launch { closeAll(); tab = 0; repo.addProfile(n, h, k) } }, onDeleteProfile = { scope.launch { closeAll(); repo.removeProfile(it) } }, onOpen = { show(it) }, onAdd = { begin(it, null) }, onTag = { canvas(it) }, tab = tab, onTab = { tab = it },
                                             onMatch = { title, tag -> val id = repo.newDraft(Kind.Text, tag); repo.setTitle(id, title); draft = id; show(id) }) }
                                     } }
                                 }

@@ -445,6 +445,7 @@ fun NotePage(
                 TagEditor(
                     note.tags, allNotes, pal, onAddTag, onRemoveTag, onTag, onEditing = { tagging = it }, modifier = Modifier.padding(top = 10.dp),
                     suggest = note.suggestedTags(), text = remember(note.blocks, note.title) { note.title + " " + note.blocks.joinToString(" ") { it.body } },
+                    starter = repo?.let { com.b72.keep_canvas.data.Kits.forProfile(it.profileId)?.tags }.orEmpty(),
                 )
             }
             val words = note.blocks.filter { it.kind == Kind.Text }.sumOf { it.body.trim().split(Regex("\\s+")).count { w -> w.isNotEmpty() } }

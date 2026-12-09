@@ -11,6 +11,8 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.Typeface
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +54,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.ColorUtils
+import androidx.palette.graphics.Palette
 import com.b72.keep_canvas.R
 import com.b72.keep_canvas.data.Block
 import com.b72.keep_canvas.data.Kind
@@ -71,7 +77,7 @@ private const val W = 1080
 private const val H = 1350
 private const val EDGE = 88f
 
-private class CardText(val title: String, val under: String, val quote: String, val coverRatio: Float)
+private class CardText(val title: String, val under: String, val quote: String, val coverRatio: Float, val kind: Kind)
 
 private fun cardText(note: Note, b: Block) = CardText(
     title = b.title.ifBlank { note.title }.ifBlank { "Untitled" },
@@ -79,6 +85,7 @@ private fun cardText(note: Note, b: Block) = CardText(
     quote = (if (b.kind == Kind.Track) b.field("lyric") else b.body).trim().take(600),
     // height over width: sleeves are square, posters and jackets upright, food wide
     coverRatio = when (b.kind) { Kind.Book, Kind.Film -> 1.5f; Kind.Recipe -> .75f; else -> 1f },
+    kind = b.kind,
 )
 
 private fun decode(path: String?): Bitmap? {
@@ -179,17 +186,276 @@ private fun block(text: String, paint: TextPaint, width: Int, lines: Int = Int.M
 
 private fun Canvas.put(l: StaticLayout, x: Float, y: Float) { save(); translate(x, y); l.draw(this); restore() }
 
-private fun renderCard(ctx: Context, t: CardText, art: Bitmap?, a: Int, b: Int, reeded: Boolean): Bitmap {
+/** The looks a card can have. Auto picks glass for colourful, soft artwork and a flat design for the rest, since glass over flat or busy art turns to mud. */
+private enum class Look(val label: String) {
+    Auto("Auto"), Poster("Poster"), Paper("Paper"), Object("Object"), Panel("Panel"), Ticket("Ticket"), Reeded("Reeded glass"), Frosted("Frosted glass"),
+}
+
+private class Fonts(val serif: Typeface, val sans: Typeface, val mono: Typeface = Typeface.MONOSPACE)
+
+private fun sans(f: Fonts, size: Float, wght: Int, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = f.sans; fontVariationSettings = "'wght' $wght"; textSize = size; this.color = color
+}
+private fun serif(f: Fonts, size: Float, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = f.serif; textSize = size; this.color = color }
+private fun mono(f: Fonts, size: Float, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = f.mono; textSize = size; this.color = color; letterSpacing = .08f }
+
+/** [text] set as large as will fit in [maxH], from [start] down to [min]; past that it is cut with an ellipsis. */
+private fun fit(text: String, paint: TextPaint, width: Int, maxH: Int, start: Float, min: Float): StaticLayout {
+    var size = start
+    paint.textSize = size
+    var l = block(text, paint, width)
+    while (l.height > maxH && size > min) { size -= 4f; paint.textSize = size; l = block(text, paint, width) }
+    if (l.height > maxH) l = block(text, paint, width, (maxH / (l.height / l.lineCount.coerceAtLeast(1))).coerceAtLeast(1))
+    return l
+}
+
+/** Colours read from the artwork: a deep one for white type, a bright one for accents, a pale one for a light ground. */
+private class Tone(val deep: Int, val bright: Int, val pale: Int)
+
+private fun toneOf(art: Bitmap?, fallback: Int): Tone {
+    var seed = fallback
+    if (art != null) runCatching {
+        val sw = Palette.from(art).maximumColorCount(12).generate()
+        val dom = sw.dominantSwatch?.rgb
+        val hsl = FloatArray(3)
+        if (dom != null) ColorUtils.colorToHSL(dom, hsl)
+        // a cover on white paper has no colour of its own to give: take its liveliest instead
+        seed = if (dom != null && hsl[1] >= .18f) dom else sw.vibrantSwatch?.rgb ?: dom ?: fallback
+    }
+    val hsl = FloatArray(3)
+    ColorUtils.colorToHSL(seed, hsl)
+    val s = hsl[1].coerceIn(.28f, .75f)
+    return Tone(
+        ColorUtils.HSLToColor(floatArrayOf(hsl[0], s, .26f)),
+        ColorUtils.HSLToColor(floatArrayOf(hsl[0], s.coerceAtLeast(.5f), .68f)),
+        ColorUtils.HSLToColor(floatArrayOf(hsl[0], s * .7f, .9f)),
+    )
+}
+
+private fun autoLook(art: Bitmap?): Look {
+    if (art == null) return Look.Poster
+    val s = Bitmap.createScaledBitmap(art, 24, 30, true)
+    val px = IntArray(24 * 30)
+    s.getPixels(px, 0, 24, 0, 0, 24, 30)
+    val hsl = FloatArray(3)
+    var sat = 0.0; var lum = 0.0; var lum2 = 0.0
+    for (p in px) { ColorUtils.colorToHSL(p, hsl); sat += hsl[1]; lum += hsl[2]; lum2 += hsl[2] * hsl[2] }
+    val n = px.size
+    val mean = lum / n
+    val spread = kotlin.math.sqrt(kotlin.math.max(0.0, lum2 / n - mean * mean))
+    return if (sat / n > .3 && spread > .12 && mean in .15..0.8) Look.Reeded else if (spread > .16) Look.Panel else Look.Poster
+}
+
+private fun kindLabel(k: Kind) = when (k) {
+    Kind.Film -> "ADMIT ONE"; Kind.Book -> "LIBRARY CARD"; Kind.Track -> "NOW PLAYING"; Kind.Recipe -> "FROM THE KITCHEN"; else -> "SAVED"
+}
+
+private fun Canvas.plate(art: Bitmap?, r: RectF, round: Float, fill: Int, shadow: Float = 34f) {
+    drawRoundRect(r, round, round, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill; setShadowLayer(shadow, 0f, shadow * .4f, 0x59000000) })
+    if (art != null) cover(this, art, r, round)
+}
+
+/** Flat colour from the artwork, big type, a rule, and the cover set small: a Swiss poster. Works with any artwork. */
+private fun posterLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts) {
+    c.drawColor(tone.deep)
+    val full = W - 2 * EDGE.toInt()
+    val white = -1
+    c.put(block(kindLabel(t.kind), mono(f, 28f, tone.bright), full, 1), EDGE, EDGE)
+    val title = fit(t.title, sans(f, 150f, 820, white), full, 430, 150f, 70f)
+    c.put(title, EDGE, EDGE + 64f)
+    val rule = EDGE + 64f + title.height + 34f
+    c.drawRect(EDGE, rule, W - EDGE, rule + 5f, Paint().apply { color = white })
+    val top = rule + 44f
+    val bottom = H - EDGE
+    val cw = if (t.quote.isEmpty()) 500f else 290f
+    val ch = (cw * t.coverRatio).coerceAtMost(bottom - top)
+    val cwFit = ch / t.coverRatio
+    if (art != null) cover(c, art, RectF(W - EDGE - cwFit, bottom - ch, W - EDGE, bottom), 20f)
+    val left = if (art != null) (full - cwFit - 48f).toInt() else full
+    var y = top
+    if (t.quote.isNotEmpty()) {
+        val words = fit(t.quote, serif(f, 64f, white), left, (bottom - top - 90f).toInt(), 64f, 34f)
+        c.put(words, EDGE, y); y += words.height + 28f
+    }
+    if (t.under.isNotEmpty()) c.put(block(t.under.uppercase(), mono(f, 28f, 0xCCFFFFFF.toInt()), left, 3), EDGE, if (t.quote.isEmpty()) bottom - 120f else y)
+}
+
+/** Cream paper, the words in serif italic, and the cover as a small plate, like a pulled quote on a page of a book. */
+private fun paperLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts) {
+    val ink = 0xFF1D1912.toInt()
+    c.drawColor(0xFFF3ECDA.toInt())
+    val r = java.util.Random(7)
+    val grain = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+    grain.setPixels(IntArray(256 * 256) { if (r.nextInt(3) == 0) 0x0D000000 else 0 }, 0, 256, 0, 0, 256, 256)
+    c.drawPaint(Paint().apply { shader = BitmapShader(grain, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) })
+    val full = W - 2 * EDGE.toInt()
+    val accent = ColorUtils.blendARGB(tone.deep, 0xFFB8532F.toInt(), .35f)
+    val cw = if (t.quote.isEmpty()) 460f else if (t.coverRatio > 1f) 200f else 260f
+    val ch = cw * t.coverRatio
+    if (t.quote.isNotEmpty()) {
+        c.put(block("“", serif(f, 280f, accent), 200, 1), EDGE - 8f, 40f)
+        val foot = H - EDGE - ch
+        val words = fit(t.quote, serif(f, 84f, ink), full, (foot - 300f - 60f).toInt(), 84f, 38f)
+        c.put(words, EDGE, 250f + ((foot - 300f - 60f) - words.height).coerceAtLeast(0f) / 2f)
+        c.drawRect(EDGE, foot - 36f, W - EDGE, foot - 34f, Paint().apply { color = 0x401D1912 })
+        var x = EDGE
+        if (art != null) { c.plate(art, RectF(x, foot, x + cw, foot + ch), 10f, 0xFFFFFFFF.toInt(), 22f); x += cw + 40f }
+        val room = (W - EDGE - x).toInt()
+        val title = block(t.title, sans(f, 46f, 740, ink), room, 3)
+        val under = if (t.under.isEmpty()) null else block(t.under.uppercase(), mono(f, 24f, 0x991D1912.toInt()), room, 2)
+        val tall = title.height + (under?.let { it.height + 12 } ?: 0)
+        val y = foot + (ch - tall) / 2f
+        c.put(title, x, y)
+        under?.let { c.put(it, x, y + title.height + 12) }
+    } else {
+        val title = block(t.title, serif(f, 78f, ink), full, 3)
+        val under = if (t.under.isEmpty()) null else block(t.under.uppercase(), mono(f, 28f, 0x991D1912.toInt()), full, 2)
+        val all = (if (art != null) ch + 70f else 0f) + title.height + (under?.let { it.height + 14 } ?: 0)
+        var y = ((H - all) / 2f).coerceAtLeast(EDGE)
+        if (art != null) { c.plate(art, RectF((W - cw) / 2, y, (W + cw) / 2, y + ch), 12f, 0xFFFFFFFF.toInt(), 30f); y += ch + 70f }
+        c.put(title, EDGE, y)
+        under?.let { c.put(it, EDGE, y + title.height + 14) }
+    }
+}
+
+/** The cover as a thing on a table: a book with its pages and hinge, a print with a white border and tape, a sleeve with its record. */
+private fun objectLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts) {
+    val ink = ColorUtils.blendARGB(tone.deep, 0xFF000000.toInt(), .35f)
+    c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, H.toFloat(), tone.pale, ColorUtils.blendARGB(tone.pale, tone.bright, .35f), Shader.TileMode.CLAMP) })
+    val full = W - 2 * EDGE.toInt()
+    val hasWords = t.quote.isNotEmpty()
+    var top = 110f
+    if (hasWords) {
+        val words = fit(t.quote, serif(f, 66f, ink), full, 380, 66f, 36f)
+        c.put(words, EDGE, top); top += words.height + 40f
+    }
+    val caption = block(t.title, sans(f, 52f, 760, ink), full, 2)
+    val under = if (t.under.isEmpty()) null else block(t.under.uppercase(), mono(f, 26f, ColorUtils.setAlphaComponent(ink, 170)), full, 2)
+    val capH = caption.height + (under?.let { it.height + 10 } ?: 0)
+    val roomH = H - EDGE - capH - 40f - top
+    val ratio = t.coverRatio
+    val ch = minOf(roomH * .86f, if (ratio >= 1f) 640f else 520f)
+    val cw = ch / ratio
+    val cx = W / 2f; val cy = top + roomH / 2f
+    c.save()
+    c.rotate(if (t.kind == Kind.Film || t.kind == Kind.Recipe) 4f else -5f, cx, cy)
+    val r = RectF(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2)
+    when (t.kind) {
+        Kind.Book -> {
+            c.drawRoundRect(RectF(r.left + 10, r.top + 8, r.right + 18, r.bottom + 10), 10f, 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEFE7D6.toInt() })
+            c.plate(art, r, 12f, tone.deep)
+            c.drawRect(r.left, r.top, r.left + 26f, r.bottom, Paint().apply { shader = LinearGradient(r.left, 0f, r.left + 26f, 0f, 0x59000000, 0, Shader.TileMode.CLAMP) })
+            c.drawRect(r.left + 16f, r.top, r.left + 18f, r.bottom, Paint().apply { color = 0x38FFFFFF })
+        }
+        Kind.Track -> {
+            val d = cw * .96f
+            val dc = PointF(r.right - d * .38f, cy)
+            c.drawCircle(dc.x, dc.y, d / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF121214.toInt(); setShadowLayer(24f, 0f, 10f, 0x59000000) })
+            val groove = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f; color = 0x22FFFFFF }
+            var g = d * .22f
+            while (g < d / 2 - 8f) { c.drawCircle(dc.x, dc.y, g, groove); g += 9f }
+            c.drawCircle(dc.x, dc.y, d * .17f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tone.bright })
+            c.drawCircle(dc.x, dc.y, 9f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF121214.toInt() })
+            c.plate(art, r, 8f, tone.deep)
+        }
+        else -> {
+            // a print: white border, a little tape
+            val b = 18f
+            c.plate(null, RectF(r.left - b, r.top - b, r.right + b, r.bottom + b), 6f, 0xFFFFFFFF.toInt())
+            if (art != null) cover(c, art, r, 2f)
+            for (dx in listOf(-1f, 1f)) {
+                c.save(); c.rotate(dx * 38f, cx + dx * (cw / 2 - 20f), r.top - b + 6f)
+                c.drawRect(cx + dx * (cw / 2 - 20f) - 70f, r.top - b - 18f, cx + dx * (cw / 2 - 20f) + 70f, r.top - b + 30f, Paint().apply { color = ColorUtils.setAlphaComponent(tone.bright, 170) })
+                c.restore()
+            }
+        }
+    }
+    c.restore()
+    val y0 = H - EDGE - capH
+    c.put(caption, EDGE, y0)
+    under?.let { c.put(it, EDGE, y0 + caption.height + 10) }
+}
+
+/** The artwork full-bleed, with a solid panel of its own colour floating at the foot for the words. */
+private fun panelLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts) {
+    if (art != null) c.drawBitmap(art, cropOf(art, W.toFloat(), H.toFloat()), Rect(0, 0, W, H), Paint(Paint.FILTER_BITMAP_FLAG))
+    else c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, W.toFloat(), H.toFloat(), tone.deep, tone.bright, Shader.TileMode.CLAMP) })
+    val m = 40f
+    val pad = 52f
+    val inner = (W - 2 * (m + pad)).toInt()
+    val title = block(t.title, sans(f, 64f, 780, -1), inner, 2)
+    val under = if (t.under.isEmpty()) null else block(t.under, sans(f, 34f, 450, 0xCCFFFFFF.toInt()), inner, 2)
+    val words = if (t.quote.isEmpty()) null else fit(t.quote, serif(f, 48f, -1), inner, 330, 48f, 32f)
+    val ph = pad * 2 + title.height + (under?.let { it.height + 8 } ?: 0) + (words?.let { it.height + 28 } ?: 0)
+    val box = RectF(m, H - m - ph, W - m, H - m)
+    c.drawRoundRect(box, 48f, 48f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tone.deep; setShadowLayer(40f, 0f, 12f, 0x66000000) })
+    var y = box.top + pad
+    c.put(title, m + pad, y); y += title.height + 8f
+    under?.let { c.put(it, m + pad, y); y += it.height }
+    words?.let { c.put(it, m + pad, y + 28f) }
+}
+
+/** A ticket torn along a dashed line: the cover and title above, the words and a barcode on the stub. */
+private fun ticketLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts) {
+    c.drawColor(tone.deep)
+    val ink = 0xFF1D1912.toInt()
+    val paper = 0xFFF4ECD9.toInt()
+    val tk = RectF(64f, 130f, W - 64f, H - 130f)
+    val tear = tk.top + (tk.height()) * .62f
+    c.drawRoundRect(tk, 36f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paper; setShadowLayer(36f, 0f, 14f, 0x66000000) })
+    // the notches where the stub tears off
+    val hole = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tone.deep }
+    c.drawCircle(tk.left, tear, 36f, hole); c.drawCircle(tk.right, tear, 36f, hole)
+    c.drawLine(tk.left + 60f, tear, tk.right - 60f, tear, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x661D1912; strokeWidth = 3f; style = Paint.Style.STROKE; pathEffect = android.graphics.DashPathEffect(floatArrayOf(16f, 12f), 0f)
+    })
+    val x0 = tk.left + 56f
+    val inner = (tk.width() - 112f).toInt()
+    c.put(block(kindLabel(t.kind), mono(f, 26f, 0x991D1912.toInt()), inner, 1), x0, tk.top + 50f)
+    val ch = 330f.coerceAtMost(tear - tk.top - 170f)
+    val cw = if (art != null) ch / t.coverRatio else 0f
+    val top = tk.top + 120f
+    if (art != null) cover(c, art, RectF(x0, top, x0 + cw, top + ch), 14f)
+    val tx = x0 + if (art != null) cw + 40f else 0f
+    val room = (tk.right - 56f - tx).toInt()
+    val title = fit(t.title, sans(f, 76f, 800, ink), room, (ch - 60f).toInt(), 76f, 38f)
+    c.put(title, tx, top)
+    if (t.under.isNotEmpty()) c.put(block(t.under.uppercase(), mono(f, 24f, 0x991D1912.toInt()), room, 3), tx, top + title.height + 16f)
+    // the stub
+    val sy = tear + 52f
+    val sh = tk.bottom - 56f - sy
+    val bars = 150f
+    val wordsW = (inner - bars - 40f).toInt()
+    if (t.quote.isNotEmpty()) c.put(fit(t.quote, serif(f, 48f, ink), wordsW, sh.toInt(), 48f, 30f), x0, sy)
+    else c.put(block(kindLabel(t.kind), sans(f, 64f, 800, ink), wordsW, 2), x0, sy)
+    val seed = java.util.Random(t.title.hashCode().toLong())
+    val bp = Paint().apply { color = ink }
+    var bx = tk.right - 56f - bars
+    while (bx < tk.right - 56f - 2f) { val w = (2 + seed.nextInt(4)).toFloat(); c.drawRect(bx, sy, bx + w, sy + sh.coerceAtMost(150f), bp); bx += w + 2f + seed.nextInt(4) }
+}
+
+private fun renderCard(ctx: Context, t: CardText, art: Bitmap?, a: Int, b: Int, look: Look): Bitmap {
     val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
     val c = Canvas(out)
-    ground(c, art, a, b, reeded)
-
-    val serif = ctx.resources.getFont(R.font.instrumentserif_italic)
-    val sans = ctx.resources.getFont(R.font.googlesansflex)
-    fun face(size: Float, wght: Int, color: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = sans; fontVariationSettings = "'wght' $wght"; textSize = size; this.color = color
+    val f = Fonts(ctx.resources.getFont(R.font.instrumentserif_italic), ctx.resources.getFont(R.font.googlesansflex))
+    val tone = toneOf(art, a)
+    when (if (look == Look.Auto) autoLook(art) else look) {
+        Look.Poster -> posterLook(c, t, art, tone, f)
+        Look.Paper -> paperLook(c, t, art, tone, f)
+        Look.Object -> objectLook(c, t, art, tone, f)
+        Look.Panel -> panelLook(c, t, art, tone, f)
+        Look.Ticket -> ticketLook(c, t, art, tone, f)
+        Look.Frosted -> glassLook(c, t, art, a, b, false, f)
+        else -> glassLook(c, t, art, a, b, true, f)
     }
-    val quoted = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = serif; color = -1 }
+    return out
+}
+
+/** Artwork behind a pane of glass, the words in white over it. */
+private fun glassLook(c: Canvas, t: CardText, art: Bitmap?, a: Int, b: Int, reeded: Boolean, f: Fonts) {
+    ground(c, art, a, b, reeded)
+    fun face(size: Float, wght: Int, color: Int) = sans(f, size, wght, color)
+    val quoted = serif(f, 100f, -1)
     val white = -1
     val dim = 0xC7FFFFFF.toInt()
     val full = W - 2 * EDGE.toInt()
@@ -229,7 +495,6 @@ private fun renderCard(ctx: Context, t: CardText, art: Bitmap?, a: Int, b: Int, 
         c.put(title, EDGE, y)
         under?.let { c.put(it, EDGE, y + title.height + 12) }
     }
-    return out
 }
 
 private fun send(ctx: Context, file: File, title: String) {
@@ -245,12 +510,12 @@ fun ShareCardSheet(note: Note, b: Block, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var reeded by remember { mutableStateOf(true) }
+    var look by remember { mutableStateOf(Look.Auto) }
     var sending by remember { mutableStateOf(false) }
     val a = cs.primaryContainer.toArgb()
     val z = cs.tertiaryContainer.toArgb()
-    val card by produceState<Bitmap?>(null, b.id, reeded) {
-        value = withContext(Dispatchers.Default) { runCatching { renderCard(ctx, cardText(note, b), decode(b.path), a, z, reeded) }.getOrNull() }
+    val card by produceState<Bitmap?>(null, b.id, look) {
+        value = withContext(Dispatchers.Default) { runCatching { renderCard(ctx, cardText(note, b), decode(b.path), a, z, look) }.getOrNull() }
     }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -259,9 +524,8 @@ fun ShareCardSheet(note: Note, b: Block, onClose: () -> Unit) {
                 if (shown == null) LoadingIndicator()
                 else Image(shown.asImageBitmap(), "Preview of the card", Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)))
             }
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(reeded, { reeded = true }, { Text("Reeded glass") })
-                FilterChip(!reeded, { reeded = false }, { Text("Frosted glass") })
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (l in Look.values()) FilterChip(look == l, { look = l }, { Text(l.label) })
             }
             Button(
                 onClick = {

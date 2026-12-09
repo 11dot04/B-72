@@ -613,7 +613,7 @@ fun DrawPane(repo: Repo, noteId: String, st: DrawState, onClose: () -> Unit) {
     }
 }
 
-/** The full-screen drawing, over the note page in the same frame (inset and rounded like the page), growing out of it and shrinking back. */
+/** The full-screen drawing, filling the note page's own card, growing out of it and shrinking back. */
 @Composable
 fun DrawOverlay(job: DrawJob?, repo: Repo, noteId: String, pal: NotePalette, onClose: () -> Unit) {
     val last = remember { mutableStateOf<DrawJob?>(null) }
@@ -626,12 +626,8 @@ fun DrawOverlay(job: DrawJob?, repo: Repo, noteId: String, pal: NotePalette, onC
         exit = fadeOut(fx) + scaleOut(spatial, targetScale = .96f),
     ) {
         last.value?.let { j ->
-            Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(28.dp)).background(pal.bg)) {
-                    DrawEditor(repo, noteId, j, pal, onClose)
-                }
-            }
+            // the overlay sits inside the page's own card, so it takes that card's edges and corners as they are
+            Box(Modifier.fillMaxSize().background(pal.bg)) { DrawEditor(repo, noteId, j, pal, onClose) }
         }
     }
 }

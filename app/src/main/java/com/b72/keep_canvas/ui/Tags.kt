@@ -52,13 +52,19 @@ fun TagEditor(
     onEditing: (Boolean) -> Unit, modifier: Modifier = Modifier,
     /** What the assistant proposed for this note, and the note's words, to pick proposals from the tags already in use first. */
     suggest: List<String> = emptyList(), text: String = "",
+    /** The tags the profile's kit offers, whether or not any note uses them yet. */
+    starter: List<String> = emptyList(),
 ) {
     var open by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     var had by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     val bring = remember { BringIntoViewRequester() }
-    val freq = remember(allNotes) { allNotes.flatMap { it.tags }.groupingBy { it }.eachCount() }
+    val freq = remember(allNotes, starter) {
+        val m = allNotes.flatMap { it.tags }.groupingBy { it }.eachCount().toMutableMap()
+        for (s in starter) if (m.keys.none { it.equals(s, true) }) m[s] = 0
+        m.toMap()
+    }
     fun norm(t: String): String {
         val c = t.trim().trimStart('#').trim().replace(Regex("\\s+"), " ")
         return freq.keys.firstOrNull { it.equals(c, true) } ?: c.lowercase()
@@ -72,15 +78,16 @@ fun TagEditor(
     val suggestions = remember(freq, tags, needle) {
         freq.entries.filter { it.key !in tags && (needle.isEmpty() || it.key.lowercase().contains(needle)) }
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.key.lowercase().startsWith(needle) }.thenByDescending { it.value })
-            .take(6).map { it.key }
+            .take(8).map { it.key }
     }
     // proposals come from the tags already in use first (the assistant's own pick that matches one, then any that the note's words mention); only when none fits does it offer its own
-    val proposals = remember(freq, tags, suggest, text) {
+    val proposals = remember(freq, tags, suggest, text, starter) {
         val low = text.lowercase()
         val ai = suggest.mapNotNull { s -> freq.keys.firstOrNull { it.equals(s, true) } }
         val inText = freq.entries.filter { (k, _) -> k.length >= 3 && Regex("\\b" + Regex.escape(k.lowercase()) + "\\b").containsMatchIn(low) }.sortedByDescending { it.value }.map { it.key }
         val known = (ai + inText).distinct().filter { it !in tags }.take(4)
-        if (known.isNotEmpty()) known else suggest.filter { s -> tags.none { it.equals(s, true) } }.take(3)
+        val own = suggest.filter { s -> tags.none { it.equals(s, true) } }.take(3)
+        if (known.isNotEmpty()) known else if (own.isNotEmpty()) own else starter.filter { s -> tags.none { it.equals(s, true) } }.take(3)
     }
     LaunchedEffect(open) { if (open) runCatching { fr.requestFocus() } }
     LaunchedEffect(suggestions, q) { if (open) runCatching { bring.bringIntoView() } }

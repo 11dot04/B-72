@@ -189,7 +189,10 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
             if (mode == null) {
                 Text("Add to this note", style = flexStyle(androidx.compose.ui.unit.TextUnit(26f, androidx.compose.ui.unit.TextUnitType.Sp), wght = 720, rond = 40f))
                 LazyVerticalGrid(GridCells.Fixed(4), Modifier.padding(top = 16.dp).height(300.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(OPTS.filter { if (it.id == "clip") initial == null && hasClipImage else initial != null || it.id in setOf("photo", "scan", "list", "quote", "audio", "draw") }) { o ->
+                    // a profile made for something puts what that use reaches for first; the rest keep their usual order
+                    val kit = com.b72.keep_canvas.data.Kits.forProfile(repo.profileId)
+                    items(OPTS.filter { if (it.id == "clip") initial == null && hasClipImage else initial != null || it.id in setOf("photo", "scan", "list", "quote", "audio", "draw") }
+                        .sortedBy { o -> kit?.add?.indexOf(o.id)?.takeIf { it >= 0 } ?: 99 }) { o ->
                         Column(
                             Modifier.clip(RoundedCornerShape(22.dp)).background(cs.secondaryContainer).clickable(onClickLabel = o.label) { go(o.id) }.padding(vertical = 16.dp).fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,

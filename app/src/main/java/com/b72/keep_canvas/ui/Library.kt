@@ -197,284 +197,92 @@ private class MorphShape(val morph: androidx.graphics.shapes.Morph, val progress
 
 private fun lerpDp(a: androidx.compose.ui.unit.Dp, b: androidx.compose.ui.unit.Dp, t: Float) = a + (b - a) * t
 
-/** What a spine is made of, read from the cover: the colour of the cover's own edge, a colour that stands apart from it, and an ink that reads on it. */
-private class SpineLook(val bg: androidx.compose.ui.graphics.Color, val ink: androidx.compose.ui.graphics.Color, val accent: androidx.compose.ui.graphics.Color)
-
 /**
- * No source has pictures of spines, so one is made from the cover: a hardback's spine usually carries on the colour at the cover's
- * edge, so that edge sets the cloth, and the cover's brightest other colour becomes the rules and the mark.
- */
-private suspend fun spineLook(path: String): SpineLook? {
-    val bmp = com.b72.keep_canvas.data.Images.load(path, 160) ?: return null
-    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-        val ab = bmp.asAndroidBitmap()
-        val all = androidx.palette.graphics.Palette.from(ab).generate()
-        val edge = androidx.palette.graphics.Palette.from(ab).setRegion(0, 0, (ab.width * .14f).toInt().coerceAtLeast(2), ab.height).generate().dominantSwatch?.rgb
-        val bg = edge ?: all.dominantSwatch?.rgb ?: return@withContext null
-        val accent = listOfNotNull(all.vibrantSwatch, all.lightVibrantSwatch, all.darkVibrantSwatch, all.mutedSwatch)
-            .map { it.rgb }.firstOrNull { androidx.core.graphics.ColorUtils.calculateContrast(it, bg) >= 1.8 }
-        val inkRgb = if (androidx.core.graphics.ColorUtils.calculateLuminance(bg) > .42) 0xFF16130F.toInt() else 0xFFF6F1E7.toInt()
-        SpineLook(androidx.compose.ui.graphics.Color(bg), androidx.compose.ui.graphics.Color(inkRgb), androidx.compose.ui.graphics.Color(accent ?: inkRgb))
-    }
-}
-
-/**
- * A book on the shelf is its spine until it is the one in the middle, when it turns to show its cover; it turns back as it is set aside.
- * The spine is set like a small paperback's: the author at one end, the title at the other, and a pale band between them carrying a
- * mark and the book's number. Flat colour, no effects.
+ * A book stands on the shelf as its cover, the way a book faces out in a shop: a hinge shading down the left, the block of pages along the
+ * right edge (thicker for a longer book), and a soft shadow on the ledge. The one in the middle comes forward and turns a little towards you;
+ * the others sit a little back and dimmer. A book with no cover is set as a plain cloth one, in the colour of its hue, with its title.
  */
 @Composable
-private fun BookItem(b: Block, p: Float, h: androidx.compose.ui.unit.Dp, no: Int, thick: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun BookItem(b: Block, p: Float, h: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val hue by androidx.compose.runtime.produceState(seedOf(b.id) % 360f, b.path) { b.path?.let { pa -> hueOfPhoto(pa)?.let { value = it } } }
-    val look by androidx.compose.runtime.produceState<SpineLook?>(null, b.path) { value = b.path?.let { spineLook(it) } }
     val dark = isAppDark()
-    val fallback = androidx.compose.ui.graphics.Color.hsl(((hue % 360f) + 360f) % 360f, .5f, if (dark) .22f else .3f)
-    val fallbackInk = androidx.compose.ui.graphics.Color.hsl(((hue % 360f) + 360f) % 360f, .6f, .93f)
-    val spine = look?.bg ?: fallback
-    val ink = look?.ink ?: fallbackInk
-    val band = look?.accent ?: ink
-    val onBand = if (androidx.core.graphics.ColorUtils.calculateLuminance(band.toArgb()) > .5) androidx.compose.ui.graphics.Color(0xFF16130F) else androidx.compose.ui.graphics.Color(0xFFF6F1E7)
-    val titleSp = (thick.value * .2f).coerceIn(13f, 19f)
-    val authorSp = (thick.value * .13f).coerceIn(10f, 13f)
-    Box(
-        Modifier.fillMaxSize().graphicsLayer {
-            cameraDistance = 16f * density
-            // the spine turns edge-on, the cover comes round from the other side
-            rotationY = if (p < .5f) -p * 180f else (1f - p) * 180f
-        }.clickable(onClickLabel = "Open", onClick = onClick),
-    ) {
-        if (p < .5f) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)).background(spine), contentAlignment = Alignment.Center) {
-            androidx.compose.foundation.layout.Row(Modifier.wrapContentSize(unbounded = true).width(h).height(thick).rotate(90f), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(.8f).fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterEnd) {
-                    Text(b.field("author"), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End, color = ink.copy(alpha = .85f), style = flexStyle(authorSp.sp, wght = 520, lh = 1.15f))
-                }
-                Box(Modifier.width(34.dp).fillMaxSize().background(band), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(Modifier.size(12.dp).border(2.dp, onBand, CircleShape))
-                        Text("%02d".format(no), color = onBand, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.sp))
-                    }
-                }
-                Box(Modifier.weight(1.3f).fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
-                    Text(b.title.ifBlank { "Untitled" }, maxLines = 2, overflow = TextOverflow.Ellipsis, color = ink, style = flexStyle(titleSp.sp, wght = 680, wdth = 90f, lh = 1.1f))
-                }
-            }
-        } else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp)).background(spine)) {
-            if (b.path != null) PhotoImage(b.path, 700, false, spine, Modifier.fillMaxSize())
-            else Icon(Icons.Rounded.MenuBook, null, Modifier.align(Alignment.Center).size(56.dp), tint = ink)
-        }
-    }
-}
-
-/** How far a card in the fan leans, in degrees. Flip the sign if the cards behind the front one lean the wrong way. */
-private const val FAN_LEAN = -34f
-
-/**
- * The cube view is the concept's block of cards: the front poster stands turned a little, and the cards behind it show as a stack of
- * thin edges down its side, like a deck seen at an angle. Turned this far, the front face and the edges show together.
- */
-private const val CUBE_REST = -26f
-private const val CUBE_EDGES = 14
-private val CUBE_EDGE_W = 7.dp
-
-/**
- * The films, as a fan of posters in depth: the one in front stands square, the ones behind it step up and away, each leaning back with
- * the perspective, and the ones you have passed swing off to the left. Drag along the fan to move through it; tap a card behind to bring
- * it forward, the one in front to open it. Everything that moves while you drag is read in the draw phase, so a drag recomposes nothing.
- */
-@Composable
-private fun FilmFan(items: List<Pair<Note, Block>>, index: Int, onIndex: (Int) -> Unit, onOpen: (String) -> Unit, h: androidx.compose.ui.unit.Dp) {
-    var cubePref by UiPrefs.cube
-    val cube = cubePref == 1
-    val cs = MaterialTheme.colorScheme
-    val n = items.size
-    val last = (n - 1).coerceAtLeast(0)
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val pos = remember { androidx.compose.animation.core.Animatable(index.coerceIn(0, last).toFloat()) }
-    androidx.compose.runtime.LaunchedEffect(n) { pos.snapTo(pos.value.coerceIn(0f, last.toFloat())) }
-    // which card is nearest the front changes rarely, so only that is read while composing; the cards are stacked by it
-    val near by remember { androidx.compose.runtime.derivedStateOf { kotlin.math.round(pos.value).toInt().coerceIn(0, last) } }
-    val fl by remember { androidx.compose.runtime.derivedStateOf { kotlin.math.floor(pos.value).toInt().coerceIn(0, last) } }
-    androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { near }.collect { onIndex(it) } }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val step = with(density) { (if (cube) 170.dp else 110.dp).toPx() }
-    val drag = androidx.compose.foundation.gestures.rememberDraggableState { dx ->
-        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pos.snapTo((pos.value - dx / step).coerceIn(-.25f, last + .25f)) }
-    }
-    val w = h * .66f
-    fun settle(to: Int) { scope.launch { pos.animateTo(to.coerceIn(0, last).toFloat(), androidx.compose.animation.core.spring(.85f, 260f)) } }
-    Box(
-        Modifier.fillMaxWidth().height(h + 72.dp).draggable(drag, androidx.compose.foundation.gestures.Orientation.Horizontal, onDragStopped = { v ->
-            settle(kotlin.math.round(pos.value - v / step * .3f).toInt())
-        }),
-    ) {
-        val order = if (cube) listOf(fl + 1, fl).filter { it in 0..last } else (near - 2..near + 8).filter { it in 0..last }.sortedByDescending { kotlin.math.abs(it - near) }
-        // the edges of the cards behind the front one, down the side of the block; the stack thins as the cards are used up
-        if (cube) {
-            val edges = ((fl + 2)..(fl + 1 + CUBE_EDGES)).filter { it in 0..last }
-            if (edges.isNotEmpty()) Row(
-                Modifier.align(Alignment.Center).width(CUBE_EDGE_W * CUBE_EDGES).height(h)
-                    .graphicsLayer {
-                        val wPx = w.toPx(); val ePx = CUBE_EDGE_W.toPx() * CUBE_EDGES
-                        val cxf = -(ePx * kotlin.math.cos(Math.toRadians((CUBE_REST + 90f).toDouble())).toFloat()) / 2f
-                        cameraDistance = 3000f * density.density
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
-                        scaleX = ((last - pos.value - 1f).coerceAtLeast(0f) / CUBE_EDGES).coerceIn(0f, 1f)
-                        rotationY = CUBE_REST + 90f
-                        translationX = cxf + wPx / 2f * kotlin.math.cos(Math.toRadians(CUBE_REST.toDouble())).toFloat() + ePx / 2f
-                        shape = RoundedCornerShape(3.dp); clip = true
-                    },
-            ) {
-                for (e in edges) Box(Modifier.width(CUBE_EDGE_W).fillMaxHeight().background(cs.primaryContainer).border(.5.dp, androidx.compose.ui.graphics.Color.Black.copy(alpha = .4f))) {
-                    items[e].second.path?.let { PhotoImage(it, 120, false, cs.primary, Modifier.fillMaxSize()) }
-                }
-            }
-            if (edges.isNotEmpty()) Box(Modifier.align(Alignment.Center).width(CUBE_EDGE_W * CUBE_EDGES).height(h).graphicsLayer {
-                val wPx = w.toPx(); val ePx = CUBE_EDGE_W.toPx() * CUBE_EDGES
-                val cxf = -(ePx * kotlin.math.cos(Math.toRadians((CUBE_REST + 90f).toDouble())).toFloat()) / 2f
-                cameraDistance = 3000f * density.density
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
-                scaleX = ((last - pos.value - 1f).coerceAtLeast(0f) / CUBE_EDGES).coerceIn(0f, 1f)
-                rotationY = CUBE_REST + 90f
-                translationX = cxf + wPx / 2f * kotlin.math.cos(Math.toRadians(CUBE_REST.toDouble())).toFloat() + ePx / 2f
-                shape = RoundedCornerShape(3.dp); clip = true
-                alpha = .42f
-            }.background(androidx.compose.ui.graphics.Color.Black))
-        }
-        for (i in order) androidx.compose.runtime.key(items[i].second.id) {
-            val b = items[i].second
-            Box(
-                Modifier.align(if (cube) Alignment.Center else Alignment.CenterStart).padding(start = if (cube) 0.dp else 28.dp).width(w).height(h)
-                    .graphicsLayer {
-                        val cubed = cube
-                        val d = i - pos.value
-                        if (cubed) {
-                            // the front card stands at rest turned a little; one that is used leaves to the left, turning edge-on as it goes
-                            val ePx = CUBE_EDGE_W.toPx() * CUBE_EDGES
-                            val cxf = -(ePx * kotlin.math.cos(Math.toRadians((CUBE_REST + 90f).toDouble())).toFloat()) / 2f
-                            cameraDistance = 3000f * density.density
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
-                            rotationY = if (d >= 0f) CUBE_REST else CUBE_REST + d.coerceAtLeast(-1.2f) * 60f
-                            translationX = if (d >= 0f) cxf else cxf + d * w.toPx() * .95f
-                            alpha = if (d >= 0f) 1f else (1f + d * 1.1f).coerceIn(0f, 1f)
-                        } else if (d >= 0f) {
-                            cameraDistance = 14f * density.density
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
-                            val k = d.coerceAtMost(4f)
-                            translationX = k * 52.dp.toPx() * (1f - .05f * k)
-                            translationY = -k * 15.dp.toPx()
-                            val sc = (1f - .07f * k).coerceAtLeast(.62f); scaleX = sc; scaleY = sc
-                            rotationY = FAN_LEAN * d.coerceAtMost(1f)
-                            alpha = 1f - (d - 3f).coerceIn(0f, 1.5f) / 1.5f
-                        } else {
-                            cameraDistance = 14f * density.density
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, .5f)
-                            val k = -d
-                            translationX = -k * 300.dp.toPx()
-                            rotationY = -FAN_LEAN * k.coerceAtMost(1f) * 1.2f
-                            rotationZ = -5f * k
-                            alpha = (1f + d * .55f).coerceIn(0f, 1f)
-                        }
-                        shape = RoundedCornerShape(if (cubed) 6.dp else 22.dp); clip = true
-                    }
-                    .background(cs.primaryContainer)
-                    .clickable(onClickLabel = "Open") { if (i == near) onOpen(items[i].first.id) else settle(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (b.path != null) PhotoImage(b.path, 700, false, cs.primary, Modifier.fillMaxSize())
-                else Icon(Icons.Rounded.Movie, null, Modifier.size(48.dp), tint = cs.onPrimaryContainer)
-                // depth without a shadow: the further back a poster is, the more it dims
-                Box(Modifier.fillMaxSize().graphicsLayer {
-                    // the further back a poster is, the more it dims; on the block a face is lit by how squarely it faces you
-                    alpha = if (cube) (i - pos.value).coerceIn(0f, 1f) * .5f
-                    else ((i - pos.value).coerceIn(0f, 4f) * .11f)
-                }.background(androidx.compose.ui.graphics.Color.Black))
-            }
-        }
-        androidx.compose.material3.FilledTonalIconButton(onClick = { cubePref = 1 - cubePref }, Modifier.align(Alignment.BottomStart).padding(start = 20.dp)) {
-            Icon(if (cube) Icons.Rounded.ViewCarousel else Icons.Rounded.ViewInAr, if (cube) "Fan view" else "Cube view")
-        }
-        Text(
-            "${near + 1} / $n", style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp), color = cs.onSurface,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp).border(1.dp, cs.onSurface.copy(alpha = .5f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-    }
-}
-
-/** How wide a book's spine is: in step with its page count, a quarter of a dp to the page, within what text can still be set on. */
-private fun bookThick(b: Block): androidx.compose.ui.unit.Dp {
+    val h360 = ((hue % 360f) + 360f) % 360f
+    val cloth = androidx.compose.ui.graphics.Color.hsl(h360, .45f, if (dark) .26f else .34f)
+    val clothInk = androidx.compose.ui.graphics.Color.hsl(h360, .6f, .93f)
     val pages = b.field("pages").toIntOrNull() ?: 0
-    return (if (pages > 0) pages * .24f else 72f).coerceIn(50f, 150f).dp
-}
-
-/**
- * The books, side by side as spines, the one in the middle opened out to its cover. Where it is on the shelf is one number, [pos], and
- * every spine's width and place follow from it, so the shelf can always be dragged back to the very first book and out to the last.
- */
-@Composable
-private fun BookShelf(items: List<Pair<Note, Block>>, index: Int, onIndex: (Int) -> Unit, onOpen: (String) -> Unit, h: androidx.compose.ui.unit.Dp) {
-    val n = items.size
-    val last = (n - 1).coerceAtLeast(0)
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val pos = remember { androidx.compose.animation.core.Animatable(index.coerceIn(0, last).toFloat()) }
-    androidx.compose.runtime.LaunchedEffect(n) { pos.snapTo(pos.value.coerceIn(0f, last.toFloat())) }
-    val near by remember { androidx.compose.runtime.derivedStateOf { kotlin.math.round(pos.value).toInt().coerceIn(0, last) } }
-    val fl by remember { androidx.compose.runtime.derivedStateOf { kotlin.math.floor(pos.value).toInt().coerceIn(0, last) } }
-    androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { near }.collect { onIndex(it) } }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val step = with(density) { 84.dp.toPx() }
-    val drag = androidx.compose.foundation.gestures.rememberDraggableState { dx ->
-        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { pos.snapTo((pos.value - dx / step).coerceIn(0f, last.toFloat())) }
-    }
-    fun settle(to: Int) { scope.launch { pos.animateTo(to.coerceIn(0, last).toFloat(), androidx.compose.animation.core.spring(.85f, 260f)) } }
-    val thick = remember(items) { items.map { bookThick(it.second).value } }
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().height(h).clipToBounds().draggable(drag, androidx.compose.foundation.gestures.Orientation.Horizontal, onDragStopped = { v ->
-            settle(kotlin.math.round(pos.value - v / step * .35f).toInt())
-        }),
-    ) {
-        val vw = maxWidth.value
-        val p = pos.value
-        val gap = 12f
-        fun open(i: Int) = (1f - kotlin.math.abs(i - p)).coerceIn(0f, 1f)
-        val width = FloatArray(n) { thick[it] + (220f - thick[it]) * open(it) }
-        val left = FloatArray(n)
-        for (i in 1 until n) left[i] = left[i - 1] + width[i - 1] + gap
-        val lo = kotlin.math.floor(p).toInt().coerceIn(0, last); val hi = (lo + 1).coerceAtMost(last)
-        val frac = (p - lo).coerceIn(0f, 1f)
-        val centre = (left[lo] + width[lo] / 2) * (1f - frac) + (left[hi] + width[hi] / 2) * frac
-        val shift = vw / 2 - centre
-        for (i in 0 until n) {
-            val x = left[i] + shift
-            if (x > vw || x + width[i] < 0f) continue
-            androidx.compose.runtime.key(items[i].second.id) {
-                Box(Modifier.offset(x = x.dp).width(width[i].dp).height(h)) {
-                    BookItem(items[i].second, open(i), h, n - i, thick[i].dp) { if (i == near) onOpen(items[i].first.id) else settle(i) }
+    val block = (if (pages > 0) pages * .012f else 6f).coerceIn(4f, 12f).dp
+    val coverH = h - 24.dp
+    val coverW = coverH * .66f
+    Box(Modifier.width(220.dp).height(h).clickable(onClickLabel = "Open", onClick = onClick), contentAlignment = Alignment.BottomCenter) {
+        // the shadow it casts on the ledge
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(26.dp).align(Alignment.BottomCenter)) {
+            val w = coverW.toPx() * (.86f + .1f * p)
+            drawOval(androidx.compose.ui.graphics.Color.Black.copy(alpha = .16f + .12f * p), androidx.compose.ui.geometry.Offset((size.width - w) / 2f, size.height * .3f), androidx.compose.ui.geometry.Size(w, size.height * .5f))
+        }
+        Box(
+            Modifier.padding(bottom = 13.dp).width(coverW).height(coverH)
+                .graphicsLayer {
+                    cameraDistance = 14f * density
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
+                    val k = .86f + .14f * p; scaleX = k; scaleY = k
+                    rotationY = -12f * p
                 }
+                .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 12.dp, bottomEnd = 12.dp)).background(cloth),
+        ) {
+            if (b.path != null) PhotoImage(b.path, 700, false, cloth, Modifier.fillMaxSize())
+            else Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Text(b.title.ifBlank { "Untitled" }, maxLines = 5, overflow = TextOverflow.Ellipsis, color = clothInk, style = TextStyle(fontFamily = Serif, fontSize = 26.sp, lineHeight = 29.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic))
+                Text(b.field("author").uppercase(), maxLines = 2, overflow = TextOverflow.Ellipsis, color = clothInk.copy(alpha = .8f), style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = .6.sp))
+            }
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val black = androidx.compose.ui.graphics.Color.Black
+                // the hinge: a dark groove with a pale line beside it
+                drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(black.copy(alpha = .34f), androidx.compose.ui.graphics.Color.Transparent), 0f, 14.dp.toPx()), size = androidx.compose.ui.geometry.Size(14.dp.toPx(), size.height))
+                drawRect(androidx.compose.ui.graphics.Color.White.copy(alpha = .22f), androidx.compose.ui.geometry.Offset(8.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(1.dp.toPx(), size.height))
+                // the pages along the edge
+                val e = block.toPx()
+                drawRect(androidx.compose.ui.graphics.Color(0xFFEFE7D6), androidx.compose.ui.geometry.Offset(size.width - e, 0f), androidx.compose.ui.geometry.Size(e, size.height))
+                var x = size.width - e + 1.5.dp.toPx()
+                while (x < size.width) { drawLine(black.copy(alpha = .14f), androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), .6.dp.toPx()); x += 2.dp.toPx() }
+                // further back, dimmer
+                drawRect(black.copy(alpha = .24f * (1f - p)))
             }
         }
     }
 }
 
-/** A film waits as a frame of film stock, sprocket holes down both edges, and opens out to its whole poster in the middle. */
+/**
+ * A film is its poster, with a ticket stub hanging from it. The poster in the middle comes forward, and the stub (the runtime and the
+ * rating, torn along a dashed edge) drops into view beneath it; set aside, the poster is a little smaller and dimmer and the stub is tucked away.
+ */
 @Composable
-private fun FilmItem(b: Block, p: Float, h: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun FilmItem(b: Block, p: Float, h: androidx.compose.ui.unit.Dp, no: Int, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Box(
-        Modifier.width(lerpDp(104.dp, 220.dp, p)).height(h).clip(RoundedCornerShape(lerpDp(8.dp, 30.dp, p))).background(cs.primaryContainer).clickable(onClickLabel = "Open", onClick = onClick),
-    ) {
-        if (b.path != null) PhotoImage(b.path, 700, false, cs.primary, Modifier.fillMaxSize()) else Icon(Icons.Rounded.Movie, null, Modifier.align(Alignment.Center).size(48.dp), tint = cs.onPrimaryContainer)
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val a = (1f - p).coerceIn(0f, 1f)
-            if (a < .02f) return@Canvas
-            val band = 16.dp.toPx()
-            drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = .78f * a), androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Size(band, size.height))
-            drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = .78f * a), androidx.compose.ui.geometry.Offset(size.width - band, 0f), androidx.compose.ui.geometry.Size(band, size.height))
-            var y = 10.dp.toPx()
-            while (y < size.height - 10.dp.toPx()) {
-                val hole = androidx.compose.ui.graphics.Color.White.copy(alpha = .85f * a)
-                drawRoundRect(hole, androidx.compose.ui.geometry.Offset(4.dp.toPx(), y), androidx.compose.ui.geometry.Size(8.dp.toPx(), 11.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-                drawRoundRect(hole, androidx.compose.ui.geometry.Offset(size.width - 12.dp.toPx(), y), androidx.compose.ui.geometry.Size(8.dp.toPx(), 11.dp.toPx()), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
-                y += 24.dp.toPx()
+    val posterH = h - 40.dp
+    val posterW = posterH * .66f
+    val minutes = b.field("runtime").takeIf { it.isNotEmpty() && it != "0" }?.let { "$it min" }
+    val stars = b.dbl("rating")?.takeIf { it > 0 }?.let { "%.1f★".format(it) }
+    Box(Modifier.width(220.dp).height(h).clickable(onClickLabel = "Open", onClick = onClick), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.graphicsLayer { val k = .86f + .14f * p; scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 0f) },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.width(posterW).height(posterH).clip(RoundedCornerShape(22.dp)).background(cs.primaryContainer), contentAlignment = Alignment.Center) {
+                if (b.path != null) PhotoImage(b.path, 700, false, cs.primary, Modifier.fillMaxSize()) else Icon(Icons.Rounded.Movie, null, Modifier.size(48.dp), tint = cs.onPrimaryContainer)
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = .26f * (1f - p) }.background(androidx.compose.ui.graphics.Color.Black))
+            }
+            Box(
+                Modifier.width(posterW * .8f).height(34.dp).graphicsLayer { alpha = p; translationY = -(1f - p) * 30.dp.toPx() }
+                    .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp, bottomStart = 14.dp, bottomEnd = 14.dp)).background(cs.tertiaryContainer),
+            ) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+                    drawLine(cs.surface, androidx.compose.ui.geometry.Offset(0f, 1.dp.toPx()), androidx.compose.ui.geometry.Offset(size.width, 1.dp.toPx()), 2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+                }
+                Row(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("N° %02d".format(no), color = cs.onTertiaryContainer.copy(alpha = .7f), style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp))
+                    Spacer(Modifier.weight(1f))
+                    Text(listOfNotNull(minutes, stars).joinToString(" · ").ifEmpty { "ADMIT ONE" }, maxLines = 1, color = cs.onTertiaryContainer, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp))
+                }
             }
         }
     }
@@ -536,10 +344,6 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
         listOfNotNull("${all.size} in all", if (done > 0) "$done ${statusLabels(SHELVES[shelf].kind).getOrNull(2)?.lowercase() ?: "done"}" else null, if (rated.isNotEmpty()) "avg %.1f★".format(rated.average()) else null).joinToString("  ·  ")
     }
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = LibraryPos.row[shelf] ?: 0)
-    val isFilm = SHELVES[shelf].kind == Kind.Film
-    val isBook = SHELVES[shelf].kind == Kind.Book
-    var filmIdx by LibraryPos.film
-    var bookIdx by LibraryPos.book
     val page = rememberScrollState()
     val focus by remember {
         derivedStateOf {
@@ -550,7 +354,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
     }
     androidx.compose.runtime.LaunchedEffect(focus, shelf) { LibraryPos.row[shelf] = focus }
     // the page is washed with the colour of the poster, cover or sleeve in front, and moves to the next one's as you go through the shelf
-    val inFront = items.getOrNull((if (isFilm) filmIdx else if (isBook) bookIdx else focus).coerceIn(0, (items.size - 1).coerceAtLeast(0)))?.second
+    val inFront = items.getOrNull(focus.coerceIn(0, (items.size - 1).coerceAtLeast(0)))?.second
     val coverHue by androidx.compose.runtime.produceState<Float?>(null, inFront?.path) { value = inFront?.path?.let { hueOfPhoto(it) } }
     val darkPage = isAppDark()
     val washTo by animateColorAsState(coverHue?.let { hsl(it, .5f, if (darkPage) .2f else .87f) } ?: cs.surface, androidx.compose.animation.core.tween(600), label = "wash")
@@ -581,7 +385,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
                 Spacer(Modifier.height(150.dp))
                 return@Column
             }
-            val cur = items.getOrNull((if (isFilm) filmIdx else if (isBook) bookIdx else focus).coerceIn(0, items.lastIndex))!!
+            val cur = items.getOrNull(focus.coerceIn(0, items.lastIndex))!!
             Text(
                 cur.second.title.ifBlank { cur.first.title }.ifBlank { SHELVES[shelf].name },
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -590,7 +394,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
             Text(cur.second.recSub(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp))
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp)) {
                 val side = (maxWidth - 220.dp) / 2
-                if (isFilm) FilmFan(items, filmIdx, { filmIdx = it }, onOpen = onOpen, h = 320.dp) else if (isBook) BookShelf(items, bookIdx, { bookIdx = it }, onOpen, 320.dp) else LazyRow(
+                LazyRow(
                     state = ls, flingBehavior = rememberSnapFlingBehavior(ls),
                     contentPadding = PaddingValues(horizontal = side), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -603,8 +407,8 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
                         val slot = items.size - 1 - i // stable as newer items are added in front, and neighbours always differ
                         val go = { ticks.tick(); onOpen(p.first.id) }
                         when (b.kind) {
-                            Kind.Book -> BookItem(b, pr, h, items.size - i, 88.dp, go)
-                            Kind.Film -> FilmItem(b, pr, h, go)
+                            Kind.Book -> BookItem(b, pr, h, go)
+                            Kind.Film -> FilmItem(b, pr, h, items.size - i, go)
                             Kind.Track -> TrackItem(b, slot % 3, focused, pr, h, go)
                             Kind.Recipe -> RecipeItem(b, slot, pr, h, go)
                             else -> Box(
