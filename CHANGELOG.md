@@ -4,6 +4,12 @@ The newest version is on top. The release workflow uses the section for the tag 
 
 ## Unreleased
 
+**Drawing and storage**
+- Drawings can be reopened and edited: the strokes, paper, pattern and photo are saved with the picture. Draw over a photo, or trace it with the photo's opacity lowered.
+- The full-screen drawing page has endless paper across the full width that grows as you pan or draw past the edge; pens (pen, marker, highlighter, eraser), six sizes, paper colours, patterns, copy text from handwriting, share as image. Its menu sections fold away.
+- Notes are stored in a local SQLite database, imported safely from the previous files and verified before use.
+- Navigation uses Navigation 3. A small illustration related to the note's subject sits at the end of a note.
+
 **Safer**
 - One repository for the whole process, so a rotation, theme change or lock can no longer cancel a save or drop what is in memory; saves are written in the order they were made, fsynced, and swapped in atomically.
 - The app lock now holds after the system restarts the app, and unlocking returns you to the note you were in.
