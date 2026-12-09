@@ -100,7 +100,7 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
         return true
     }
 
-    suspend fun addProfile(name: String, hue: Int): Profile { val p = Profiles.add(ctx, name, hue); switchProfile(p.id); return p }
+    suspend fun addProfile(name: String, hue: Int, kit: String = ""): Profile { val p = Profiles.add(ctx, name, hue, kit); switchProfile(p.id); return p }
 
     /** Deletes a profile and everything in it. If it is the one showing, the main profile comes back. */
     suspend fun removeProfile(id: String) {

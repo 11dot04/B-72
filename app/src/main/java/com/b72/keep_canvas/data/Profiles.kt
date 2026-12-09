@@ -10,7 +10,7 @@ import org.json.JSONObject
 import java.io.File
 
 /** One person-sized corner of the app: its own notes, tags, library, canvases, archive and trash. [hue] picks its accent (0..5). */
-data class Profile(val id: String, val name: String, val hue: Int = 0)
+data class Profile(val id: String, val name: String, val hue: Int = 0, val kit: String = "")
 
 /**
  * The profiles on this phone. The first one, "main", is the library the app always had, still in files/b72/notes.json, so nothing is migrated
@@ -34,14 +34,14 @@ object Profiles {
         val p = sp(ctx)
         runCatching {
             val a = JSONArray(p.getString("list", null) ?: return@runCatching)
-            val l = (0 until a.length()).map { a.getJSONObject(it) }.map { Profile(it.getString("id"), it.getString("name"), it.optInt("hue", 0)) }
+            val l = (0 until a.length()).map { a.getJSONObject(it) }.map { Profile(it.getString("id"), it.getString("name"), it.optInt("hue", 0), it.optString("kit", "")) }
             if (l.isNotEmpty()) { all.clear(); all.addAll(if (l.any { it.id == MAIN }) l else listOf(Profile(MAIN, "Personal")) + l) }
         }
         activeId = p.getString("active", MAIN)?.takeIf { id -> all.any { it.id == id } } ?: MAIN
     }
 
     private fun save(ctx: Context) {
-        val a = JSONArray(); all.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("hue", it.hue)) }
+        val a = JSONArray(); all.forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("hue", it.hue).put("kit", it.kit)) }
         sp(ctx).edit().putString("list", a.toString()).putString("active", activeId).apply()
     }
 
@@ -49,14 +49,14 @@ object Profiles {
     fun file(ctx: Context, id: String): File =
         if (id == MAIN) File(ctx.filesDir, "b72/notes.json") else File(ctx.filesDir, "b72/profiles/$id/notes.json")
 
-    fun add(ctx: Context, name: String, hue: Int = all.size % 6): Profile {
-        val p = Profile("p" + java.lang.Long.toString(System.currentTimeMillis(), 36), name.trim().ifEmpty { "Profile" }.take(24), hue.coerceIn(0, 5))
+    fun add(ctx: Context, name: String, hue: Int = all.size % 6, kit: String = ""): Profile {
+        val p = Profile("p" + java.lang.Long.toString(System.currentTimeMillis(), 36), name.trim().ifEmpty { "Profile" }.take(24), hue.coerceIn(0, 5), kit)
         all.add(p); save(ctx); return p
     }
 
-    fun rename(ctx: Context, id: String, name: String, hue: Int) {
+    fun rename(ctx: Context, id: String, name: String, hue: Int, kit: String = all.firstOrNull { it.id == id }?.kit.orEmpty()) {
         val i = all.indexOfFirst { it.id == id }; if (i < 0) return
-        all[i] = all[i].copy(name = name.trim().ifEmpty { all[i].name }.take(24), hue = hue.coerceIn(0, 5)); save(ctx)
+        all[i] = all[i].copy(name = name.trim().ifEmpty { all[i].name }.take(24), hue = hue.coerceIn(0, 5), kit = kit); save(ctx)
     }
 
     fun setActive(ctx: Context, id: String) { if (all.any { it.id == id }) { activeId = id; save(ctx) } }
