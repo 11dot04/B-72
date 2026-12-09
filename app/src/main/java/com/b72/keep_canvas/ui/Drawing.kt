@@ -81,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -124,7 +125,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /** Strokes are kept in page units: the page is this many wide, however large the screen it was drawn on. */
 private const val PAGE = INK_PAGE
@@ -148,36 +153,36 @@ private fun autoInk(paper: Color) = if (paper.luminance() > .5f) DARK_INK else L
 private val PAPERS: List<Pair<String, Color?>> = listOf("Theme" to null, "White" to Color(0xFFFFFFFF), "Cream" to Color(0xFFF5EEDC), "Dark" to Color(0xFF16161A))
 private val PATTERNS = listOf("Plain", "Grid", "Dotted", "Ruled")
 
-/** x1, y1, x2, y2 for every line of the pattern on a page of [w] by [h]. */
-private fun patternLines(p: Int, w: Float, h: Float): FloatArray {
+/** x1, y1, x2, y2 for every line of the pattern inside the area [r]. The pattern goes on in every direction; ruled lines start below the top margin. */
+private fun patternLines(p: Int, r: Rect): FloatArray {
     val out = ArrayList<Float>()
     if (p == 1) {
-        var x = 50f
-        while (x < w) { out.add(x); out.add(0f); out.add(x); out.add(h); x += 50f }
-        var y = 50f
-        while (y < h) { out.add(0f); out.add(y); out.add(w); out.add(y); y += 50f }
+        var x = (floor(r.left / 50f) + 1f) * 50f
+        while (x < r.right) { out.add(x); out.add(r.top); out.add(x); out.add(r.bottom); x += 50f }
+        var y = (floor(r.top / 50f) + 1f) * 50f
+        while (y < r.bottom) { out.add(r.left); out.add(y); out.add(r.right); out.add(y); y += 50f }
     } else if (p == 3) {
-        var y = 120f
-        while (y < h) { out.add(0f); out.add(y); out.add(w); out.add(y); y += 56f }
+        var y = 120f + max(0f, ceil((r.top - 120f) / 56f)) * 56f
+        while (y < r.bottom) { out.add(r.left); out.add(y); out.add(r.right); out.add(y); y += 56f }
     }
     return out.toFloatArray()
 }
 
-/** x, y for every dot of the dotted pattern. */
-private fun patternDots(w: Float, h: Float): FloatArray {
+/** x, y for every dot of the dotted pattern inside [r]. */
+private fun patternDots(r: Rect): FloatArray {
     val out = ArrayList<Float>()
-    var y = 50f
-    while (y < h) { var x = 50f; while (x < w) { out.add(x); out.add(y); x += 50f }; y += 50f }
+    var y = (floor(r.top / 50f) + 1f) * 50f
+    while (y < r.bottom) { var x = (floor(r.left / 50f) + 1f) * 50f; while (x < r.right) { out.add(x); out.add(y); x += 50f }; y += 50f }
     return out.toFloatArray()
 }
 
-private fun DrawScope.drawPattern(p: Int, w: Float, h: Float, color: Color) {
+private fun DrawScope.drawPattern(p: Int, r: Rect, color: Color) {
     if (p == 0) return
     if (p == 2) {
-        val d = patternDots(w, h)
+        val d = patternDots(r)
         drawPoints(List(d.size / 2) { Offset(d[it * 2], d[it * 2 + 1]) }, PointMode.Points, color, 5f, StrokeCap.Round)
     } else {
-        val l = patternLines(p, w, h)
+        val l = patternLines(p, r)
         var i = 0
         while (i < l.size) { drawLine(color, Offset(l[i], l[i + 1]), Offset(l[i + 2], l[i + 3]), 2f); i += 4 }
     }
@@ -273,23 +278,31 @@ class DrawView {
     var sc by mutableFloatStateOf(1f)
     var off by mutableStateOf(Offset.Zero)
     private var minSc = .05f
+    private var maxSc = .8f
     private var lastSize = IntSize.Zero
-    private var lastInsets = floatArrayOf(0f, 0f, 0f, 0f)
+    private var lastTop = 0f
 
-    /** Puts the page back in the middle, whole. */
-    fun refit(aspect: Float) { if (lastSize.width > 0) fit(lastSize, aspect, lastInsets[0], lastInsets[1], lastInsets[2], lastInsets[3]) }
-
-    /** Fits the page into [size] less the space [l], [t], [r], [b] (pixels) kept clear at each side. */
-    fun fit(size: IntSize, aspect: Float, l: Float, t: Float, r: Float, b: Float) {
-        lastSize = size; lastInsets = floatArrayOf(l, t, r, b)
-        val aw = size.width - l - r; val ah = size.height - t - b
-        val s = min(aw / PAGE, ah / (PAGE * aspect)).coerceAtLeast(.01f)
-        sc = s; minSc = s * .5f
-        off = Offset(l + (aw - PAGE * s) / 2f, t + (ah - PAGE * aspect * s) / 2f)
+    /** Fits the whole page into [size], for the small sheet where nothing moves. */
+    fun fit(size: IntSize, aspect: Float) {
+        lastSize = size
+        val s = min(size.width / PAGE, size.height / (PAGE * aspect)).coerceAtLeast(.01f)
+        sc = s; minSc = s * .5f; maxSc = minSc * 16f
+        off = Offset((size.width - PAGE * s) / 2f, (size.height - PAGE * aspect * s) / 2f)
     }
 
+    /** The paper runs the full width, its left edge at the screen's, starting [top] pixels down; [b] is what is drawn so far, all of it shown across. */
+    fun start(size: IntSize, b: Rect, top: Float) {
+        lastSize = size; lastTop = top
+        val s = (size.width / b.width).coerceAtLeast(.01f)
+        sc = s; minSc = s * .25f; maxSc = s * 8f
+        off = Offset(-b.left * s, top - b.top * s)
+    }
+
+    /** Back to where the view began. */
+    fun home(b: Rect) { if (lastSize.width > 0) start(lastSize, b, lastTop) }
+
     fun zoom(centre: Offset, by: Float, pan: Offset) {
-        val n = (sc * by).coerceIn(minSc, minSc * 16f)
+        val n = (sc * by).coerceIn(minSc, maxSc)
         off = centre - (centre - off) * (n / sc) + pan
         sc = n
     }
@@ -322,13 +335,13 @@ private fun DrawScope.drawCover(img: ImageBitmap, w: Float, h: Float, alpha: Flo
 
 /**
  * The page and what is drawn on it. One finger draws (or erases); two fingers move and zoom the page. [fixed] keeps the page fitted to the
- * box, for the small sheet, where nothing moves. [insets] is the space kept clear of the page (for the bars floating over it); with [fill] a
- * new page takes the shape of what is left.
+ * box, for the small sheet, where nothing moves. Otherwise the paper is endless: it runs the full width, goes on as the view is moved, and the saved
+ * picture takes in whatever has been drawn. [top] and [bottom] are the space of the bars floating over it, which a new page starts below.
  */
 @Composable
 fun DrawSurface(
     st: DrawState, view: DrawView, fixed: Boolean, backdrop: Color, modifier: Modifier = Modifier,
-    side: Dp = 0.dp, top: Dp = 0.dp, bottom: Dp = 0.dp, fill: Boolean = false,
+    top: Dp = 0.dp, bottom: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val dens = LocalDensity.current
@@ -338,14 +351,17 @@ fun DrawSurface(
     val stNow by rememberUpdatedState(st)
     var size by remember { mutableStateOf(IntSize.Zero) }
     val img by produceState<ImageBitmap?>(null, st.bgPath) { value = st.bgPath?.let { Images.load(it, 1600) } }
-    val l = with(dens) { side.toPx() }; val t = with(dens) { top.toPx() }; val b = with(dens) { bottom.toPx() }
+    val t = with(dens) { top.toPx() }; val b = with(dens) { bottom.toPx() }
     LaunchedEffect(size, st.aspect) {
         if (size.width > 0) {
-            if (fill && !st.aspectSet) {
-                st.aspect = ((size.height - t - b) / (size.width - 2 * l).coerceAtLeast(1f)).coerceIn(.6f, 1.6f)
-                st.aspectSet = true
+            if (fixed) view.fit(size, st.aspect)
+            else {
+                if (!st.aspectSet) {
+                    st.aspect = ((size.height - t - b) / size.width.toFloat()).coerceIn(.6f, 1.6f)
+                    st.aspectSet = true
+                }
+                view.start(size, drawBounds(st), t)
             }
-            view.fit(size, st.aspect, l, t, l, b)
         }
     }
     val eraseReach = with(dens) { 20.dp.toPx() }
@@ -363,8 +379,13 @@ fun DrawSurface(
                     var multi = fingerMoves
                     val reach = eraseReach / view.sc
                     fun wipe(at: Offset) { val keep = s.lines.filterNot { hits(it, at, reach) }; if (keep.size != s.lines.size) s.lines = keep }
+                    // on the small sheet a stroke stays on the page
+                    fun at(o: Offset): Offset {
+                        val p = view.toPage(o)
+                        return if (fixed) Offset(p.x.coerceIn(0f, PAGE), p.y.coerceIn(0f, PAGE * s.aspect)) else p
+                    }
                     if (!fingerMoves) {
-                        val first = view.toPage(down.position)
+                        val first = at(down.position)
                         if (erasing) wipe(first) else { s.live.clear(); s.live.add(first) }
                     }
                     down.consume()
@@ -381,7 +402,7 @@ fun DrawSurface(
                         } else if (!multi) {
                             val ch = ev.changes.firstOrNull { it.id == down.id }
                             if (ch != null && ch.pressed) {
-                                val p = view.toPage(ch.position)
+                                val p = at(ch.position)
                                 if (erasing) wipe(p) else if ((p - s.live.last()).getDistance() * view.sc > 1.5f) s.live.add(p)
                                 ch.consume()
                             }
@@ -395,12 +416,16 @@ fun DrawSurface(
                 }
             },
     ) {
+        if (!fixed) drawRect(paper)
         withTransform({ translate(view.off.x, view.off.y); scale(view.sc, view.sc, Offset.Zero) }) {
             val ph = PAGE * st.aspect
-            drawRect(paper, Offset.Zero, Size(PAGE, ph))
+            if (fixed) drawRect(paper, Offset.Zero, Size(PAGE, ph))
             img?.let { drawCover(it, PAGE, ph, st.bgAlpha) }
-            clipRect(0f, 0f, PAGE, ph) {
-                drawPattern(st.pattern, PAGE, ph, autoInk(paper).copy(alpha = .16f))
+            // the sheet keeps to its page; the full screen's paper has no edge, so the pattern and strokes go wherever the view is
+            val seen = if (fixed) Rect(0f, 0f, PAGE, ph)
+            else Rect(-view.off.x / view.sc, -view.off.y / view.sc, (size.width - view.off.x) / view.sc, (size.height - view.off.y) / view.sc)
+            clipRect(seen.left, seen.top, seen.right, seen.bottom) {
+                drawPattern(st.pattern, seen, autoInk(paper).copy(alpha = .16f))
                 for (p in st.lines) drawPath(p.path, p.color, style = Stroke(p.width, cap = if (p.flat) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
                 if (st.live.isNotEmpty() && st.tool != Tool.Erase) {
                     val c = st.colorOn(paper)
@@ -411,15 +436,34 @@ fun DrawSurface(
     }
 }
 
+/** What the saved picture takes in: the page as first set, and anything drawn beyond it. */
+fun drawBounds(st: DrawState): Rect {
+    var l = 0f; var t = 0f; var r = PAGE; var b = PAGE * st.aspect
+    for (p in st.lines) {
+        val h = p.width / 2f + 8f
+        for (q in p.pts) {
+            if (q.x - h < l) l = q.x - h
+            if (q.y - h < t) t = q.y - h
+            if (q.x + h > r) r = q.x + h
+            if (q.y + h > b) b = q.y + h
+        }
+    }
+    return Rect(l, t, r, b)
+}
+
 /** The picture of the page, written to [f] as a PNG. */
 private suspend fun renderTo(f: java.io.File, st: DrawState, paper: Color) {
     val lines = st.lines
-    val w = 1400
-    val h = (w * st.aspect).toInt().coerceAtLeast(1)
+    val bd = drawBounds(st)
+    // 1400 pixels across for an ordinary page, less for a very large one
+    val s = min(1400f / PAGE, min(4096f / max(bd.width, bd.height), sqrt(16_000_000f / (bd.width * bd.height))))
+    val w = (bd.width * s).toInt().coerceAtLeast(1)
+    val h = (bd.height * s).toInt().coerceAtLeast(1)
     val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val cv = android.graphics.Canvas(bmp)
     cv.drawColor(paper.toArgb())
-    cv.scale(w / PAGE, w / PAGE)
+    cv.scale(s, s)
+    cv.translate(-bd.left, -bd.top)
     val bg = st.bgPath
     if (bg != null && st.bgKeep) Images.load(bg, 1600)?.asAndroidBitmap()?.let { b ->
         val ia = b.height.toFloat() / b.width
@@ -430,14 +474,13 @@ private suspend fun renderTo(f: java.io.File, st: DrawState, paper: Color) {
         val p = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { alpha = (st.bgAlpha * 255).toInt().coerceIn(0, 255) }
         cv.drawBitmap(b, android.graphics.Rect(x, y, x + sw, y + sh), android.graphics.RectF(0f, 0f, PAGE, PAGE * a), p)
     }
-    val ph = PAGE * st.aspect
     val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = autoInk(paper).copy(alpha = .16f).toArgb(); strokeWidth = 2f; style = android.graphics.Paint.Style.STROKE
     }
     if (st.pattern == 2) {
         ink.strokeWidth = 5f; ink.strokeCap = android.graphics.Paint.Cap.ROUND
-        cv.drawPoints(patternDots(PAGE, ph), ink)
-    } else if (st.pattern != 0) cv.drawLines(patternLines(st.pattern, PAGE, ph), ink)
+        cv.drawPoints(patternDots(bd), ink)
+    } else if (st.pattern != 0) cv.drawLines(patternLines(st.pattern, bd), ink)
     for (l in lines) {
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             style = android.graphics.Paint.Style.STROKE; strokeWidth = l.width; color = l.color.toArgb()
@@ -469,7 +512,8 @@ suspend fun keepDrawing(ctx: Context, st: DrawState, paper: Color, id: String): 
             put("inkAsp", JsonPrimitive(st.aspect.toDouble()))
             if (bg != null) { put("inkBg", JsonPrimitive(bg)); put("inkBgA", JsonPrimitive(st.bgAlpha.toDouble())); put("inkBgK", JsonPrimitive(if (st.bgKeep) 1 else 0)) }
         }
-        newBlock(Kind.Photo, id, path = f.path, aspect = st.aspect.toDouble().coerceIn(.6, 1.6))
+        val bd = drawBounds(st)
+        newBlock(Kind.Photo, id, path = f.path, aspect = (bd.height / bd.width).toDouble().coerceIn(.6, 1.6))
             .let { b -> b.copy(data = b.data + mapOf("ocr" to JsonPrimitive(said), "ocrV" to JsonPrimitive(com.b72.keep_canvas.data.OCR_V), "lbl" to JsonPrimitive("drawing"), "cutV" to JsonPrimitive(99.0)) + extra) }
     }.getOrNull()
 }
@@ -636,8 +680,8 @@ private fun DrawEditor(repo: Repo, noteId: String, job: DrawJob, pal: NotePalett
     }
 
     Box(Modifier.fillMaxSize()) {
-        // the page keeps clear of the bars floating over it, and a new one takes the shape of what is left
-        DrawSurface(st, view, fixed = false, backdrop = pal.bg, modifier = Modifier.fillMaxSize(), side = 16.dp, top = 64.dp, bottom = 96.dp, fill = true)
+        // endless paper across the full width; a new page starts below the top bar
+        DrawSurface(st, view, fixed = false, backdrop = pal.bg, modifier = Modifier.fillMaxSize(), top = 64.dp, bottom = 96.dp)
 
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalIconButton(ask) { Icon(Icons.Rounded.Close, "Close") }
@@ -649,18 +693,13 @@ private fun DrawEditor(repo: Repo, noteId: String, job: DrawJob, pal: NotePalett
                 GroupedMenu(menu, { menu = false }, listOf(
                     MenuGroup("Paper", PAPERS.map { (name, c) ->
                         MenuEntry(name, { st.changePaper(c, theme) }, trailing = if (st.paper == c) Icons.Rounded.Check else null)
-                    }),
+                    }, collapsible = true, summary = PAPERS.firstOrNull { it.second == st.paper }?.first),
                     MenuGroup("Pattern", PATTERNS.mapIndexed { i, name ->
                         MenuEntry(name, { st.pattern = i }, trailing = if (st.pattern == i) Icons.Rounded.Check else null)
-                    }),
-                    MenuGroup("Page", listOf(
-                        MenuEntry("Fit page to screen", { menu = false; view.refit(st.aspect) }),
-                        MenuEntry("Square", { menu = false; st.aspect = 1f; st.aspectSet = true }),
-                        MenuEntry("Tall", { menu = false; st.aspect = 1.5f; st.aspectSet = true }),
-                        MenuEntry("Wide", { menu = false; st.aspect = .7f; st.aspectSet = true }),
-                        MenuEntry(if (st.bgPath == null) "Photo under the strokes" else "Photo settings", { menu = false; panel = 2 }),
-                    )),
+                    }, collapsible = true, summary = PATTERNS.getOrNull(st.pattern)),
                     MenuGroup(null, listOf(
+                        MenuEntry(if (st.bgPath == null) "Photo under the strokes" else "Photo settings", { menu = false; panel = 2 }),
+                        MenuEntry("Reset view", { menu = false; view.home(drawBounds(st)) }),
                         MenuEntry("Copy text from drawing", {
                             menu = false
                             scope.launch {
