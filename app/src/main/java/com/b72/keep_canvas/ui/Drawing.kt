@@ -199,10 +199,22 @@ private fun smooth(pts: List<Offset>): Path = Path().apply {
     lineTo(pts.last().x, pts.last().y)
 }
 
-/** A highlighter stroke is the one with see-through ink: it also has a square end. */
-class Pen(val pts: List<Offset>, val color: Color, val width: Float) {
+/**
+ * One stroke. A highlighter's ink is see-through and a marker's is solid, and both end square (a flat tip); a pen is round. A pen that follows
+ * pressure or speed has [k], its width at each point as a share of [width].
+ */
+class Pen(val pts: List<Offset>, val color: Color, val width: Float, val k: FloatArray? = null, val tip: Int = 0) {
     val path: Path by lazy(LazyThreadSafetyMode.NONE) { smooth(pts) }
-    val flat: Boolean get() = color.alpha < .9f
+    val flat: Boolean get() = color.alpha < .9f || tip == 1
+    val varies: Boolean get() = k != null && k.size == pts.size && pts.size >= 3
+}
+
+/** A stroke as it is drawn: one sweep for an even line, a run of rounded segments for one whose width changes. */
+private fun DrawScope.drawPen(p: Pen) {
+    if (p.varies) {
+        val k = p.k!!
+        for (i in 1 until p.pts.size) drawLine(p.color, p.pts[i - 1], p.pts[i], p.width * (k[i - 1] + k[i]) / 2f, StrokeCap.Round)
+    } else drawPath(p.path, p.color, style = Stroke(p.width, cap = if (p.flat) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 enum class Tool { Pen, Marker, Highlighter, Erase }
@@ -215,6 +227,10 @@ class DrawState {
     val redos = mutableStateListOf<List<Pen>>()
     /** The stroke being drawn right now. */
     val live = mutableStateListOf<Offset>()
+    /** The pen's width at each point of the stroke being drawn (a share of the pen's width). */
+    val liveK = mutableStateListOf<Float>()
+    /** Whether the pen thins and thickens with pressure (a stylus) or speed (a finger). */
+    var pressure by mutableStateOf(true)
     /** Page height / width. */
     var aspect by mutableFloatStateOf(1f)
     var aspectSet = false
@@ -241,6 +257,9 @@ class DrawState {
         return if (tool == Tool.Highlighter) base.copy(alpha = .35f) else base
     }
 
+    /** 1 for a marker's flat tip, else 0. */
+    fun tipNow(): Int = if (tool == Tool.Marker) 1 else 0
+
     fun widthNow(): Float = WIDTHS[thick] * when (tool) { Tool.Marker -> 1.8f; Tool.Highlighter -> 3f; else -> 1f }
 
     /** New paper: strokes in the automatic ink follow it, so dark ink is not left on dark paper. */
@@ -249,7 +268,7 @@ class DrawState {
         val now = to ?: theme
         val a = autoInk(from); val b = autoInk(now)
         if (a != b) {
-            fun m(l: List<Pen>) = l.map { if (it.color == a) Pen(it.pts, b, it.width) else it }
+            fun m(l: List<Pen>) = l.map { if (it.color == a) Pen(it.pts, b, it.width, it.k, it.tip) else it }
             lines = m(lines)
             for (i in undos.indices) undos[i] = m(undos[i])
             for (i in redos.indices) redos[i] = m(redos[i])
@@ -267,7 +286,7 @@ fun DrawState.useKit(k: com.b72.keep_canvas.data.Kit?) {
 
 /** A drawing saved earlier, opened again: its strokes, paper, page and photo as they were. */
 fun drawStateOf(b: Block): DrawState = DrawState().apply {
-    b.str("ink")?.let { s -> lines = InkData.decode(s).map { k -> Pen(List(k.xy.size / 2) { Offset(k.xy[it * 2], k.xy[it * 2 + 1]) }, Color(k.color), k.width) } }
+    b.str("ink")?.let { s -> lines = InkData.decode(s).map { k -> Pen(List(k.xy.size / 2) { Offset(k.xy[it * 2], k.xy[it * 2 + 1]) }, Color(k.color), k.width, k.pr, k.tip) } }
     b.dbl("inkP")?.let { paper = Color(it.toInt()) }
     b.dbl("inkG")?.let { pattern = it.toInt().coerceIn(0, PATTERNS.lastIndex) }
     b.dbl("inkAsp")?.let { aspect = it.toFloat().coerceIn(.5f, 2f); aspectSet = true }
@@ -391,9 +410,23 @@ fun DrawSurface(
                         val p = view.toPage(o)
                         return if (fixed) Offset(p.x.coerceIn(0f, PAGE), p.y.coerceIn(0f, PAGE * s.aspect)) else p
                     }
+                    // width follows pressure on a stylus and speed on a finger (faster is finer), eased so it never jumps
+                    val varying = s.tool == Tool.Pen && s.pressure
+                    var lastPos = down.position
+                    var lastT = down.uptimeMillis
+                    var ease = if (down.type == PointerType.Stylus) .35f + .9f * down.pressure.coerceIn(0f, 1f) else .8f
+                    fun kOf(ch: androidx.compose.ui.input.pointer.PointerInputChange): Float {
+                        val dt = (ch.uptimeMillis - lastT).coerceAtLeast(1L)
+                        val v = (ch.position - lastPos).getDistance() / dt
+                        lastPos = ch.position; lastT = ch.uptimeMillis
+                        val stylus = ch.type == PointerType.Stylus
+                        val target = if (stylus) .35f + .9f * ch.pressure.coerceIn(0f, 1f) else 1.15f - .55f * ((v - .3f) / 2.2f).coerceIn(0f, 1f)
+                        ease += (target - ease) * (if (stylus) .5f else .25f)
+                        return ease
+                    }
                     if (!fingerMoves) {
                         val first = at(down.position)
-                        if (erasing) wipe(first) else { s.live.clear(); s.live.add(first) }
+                        if (erasing) wipe(first) else { s.live.clear(); s.liveK.clear(); s.live.add(first); s.liveK.add(ease) }
                     }
                     down.consume()
                     do {
@@ -410,16 +443,24 @@ fun DrawSurface(
                             val ch = ev.changes.firstOrNull { it.id == down.id }
                             if (ch != null && ch.pressed) {
                                 val p = at(ch.position)
-                                if (erasing) wipe(p) else if ((p - s.live.last()).getDistance() * view.sc > 1.5f) s.live.add(p)
+                                if (erasing) wipe(p) else if ((p - s.live.last()).getDistance() * view.sc > 1.5f) { s.live.add(p); s.liveK.add(kOf(ch)) }
                                 ch.consume()
                             }
                         }
                     } while (ev.changes.any { it.pressed })
                     if (!multi) {
                         if (erasing) { if (s.lines !== before) { s.undos.add(before); s.redos.clear() } }
-                        else if (s.live.isNotEmpty()) s.commit(s.lines + Pen(s.live.toList(), s.colorOn(paperNow), s.widthNow()))
+                        else if (s.live.isNotEmpty()) {
+                            // the line begins and ends a little finer, as a pen's does
+                            val ks = if (varying && s.live.size >= 3 && s.liveK.size == s.live.size) s.liveK.toFloatArray().also { a ->
+                                val head = floatArrayOf(.6f, .8f, .93f); val tail = floatArrayOf(.9f, .72f, .5f)
+                                for (i in head.indices) if (i < a.size) a[i] *= head[i]
+                                for (i in tail.indices) { val j = a.size - 1 - (tail.size - 1 - i); if (j >= 0 && j < a.size) a[j] *= tail[i] }
+                            } else null
+                            s.commit(s.lines + Pen(s.live.toList(), s.colorOn(paperNow), s.widthNow(), ks, s.tipNow()))
+                        }
                     }
-                    s.live.clear()
+                    s.live.clear(); s.liveK.clear()
                 }
             },
     ) {
@@ -433,10 +474,11 @@ fun DrawSurface(
             else Rect(-view.off.x / view.sc, -view.off.y / view.sc, (size.width - view.off.x) / view.sc, (size.height - view.off.y) / view.sc)
             clipRect(seen.left, seen.top, seen.right, seen.bottom) {
                 drawPattern(st.pattern, seen, autoInk(paper).copy(alpha = .16f))
-                for (p in st.lines) drawPath(p.path, p.color, style = Stroke(p.width, cap = if (p.flat) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
+                for (p in st.lines) drawPen(p)
                 if (st.live.isNotEmpty() && st.tool != Tool.Erase) {
                     val c = st.colorOn(paper)
-                    drawPath(smooth(st.live.toList()), c, style = Stroke(st.widthNow(), cap = if (c.alpha < .9f) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
+                    val k = if (st.tool == Tool.Pen && st.pressure && st.liveK.size == st.live.size && st.live.size >= 3) st.liveK.toFloatArray() else null
+                    drawPen(Pen(st.live.toList(), c, st.widthNow(), k, st.tipNow()))
                 }
             }
         }
@@ -493,7 +535,10 @@ private suspend fun renderTo(f: java.io.File, st: DrawState, paper: Color) {
             style = android.graphics.Paint.Style.STROKE; strokeWidth = l.width; color = l.color.toArgb()
             strokeCap = if (l.flat) android.graphics.Paint.Cap.SQUARE else android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
         }
-        cv.drawPath(l.path.asAndroidPath(), p)
+        if (l.varies) {
+            val k = l.k!!
+            for (i in 1 until l.pts.size) { p.strokeWidth = l.width * (k[i - 1] + k[i]) / 2f; cv.drawLine(l.pts[i - 1].x, l.pts[i - 1].y, l.pts[i].x, l.pts[i].y, p) }
+        } else cv.drawPath(l.path.asAndroidPath(), p)
     }
     f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
 }
@@ -511,7 +556,7 @@ suspend fun keepDrawing(ctx: Context, st: DrawState, paper: Color, id: String): 
         val f = java.io.File(imageDir(ctx), "${System.currentTimeMillis()}_draw.png")
         renderTo(f, st, paper)
         val bg = st.bgPath
-        val strokes = lines.map { l -> InkStroke(l.color.toArgb(), l.width, FloatArray(l.pts.size * 2) { i -> if (i % 2 == 0) l.pts[i / 2].x else l.pts[i / 2].y }) }
+        val strokes = lines.map { l -> InkStroke(l.color.toArgb(), l.width, FloatArray(l.pts.size * 2) { i -> if (i % 2 == 0) l.pts[i / 2].x else l.pts[i / 2].y }, l.k.takeIf { l.varies }, l.tip) }
         val extra = buildMap<String, kotlinx.serialization.json.JsonElement> {
             put("ink", JsonPrimitive(InkData.encode(strokes)))
             put("inkP", JsonPrimitive(paper.toArgb()))
@@ -728,6 +773,7 @@ private fun DrawEditor(repo: Repo, noteId: String, job: DrawJob, pal: NotePalett
                                 }
                             }
                         }),
+                        MenuEntry("Pen follows pressure", { st.pressure = !st.pressure }, trailing = if (st.pressure) Icons.Rounded.Check else null),
                         MenuEntry("Clear the page", { menu = false; if (st.lines.isNotEmpty()) st.commit(emptyList()) }, tint = cs.error),
                     )),
                 ))
