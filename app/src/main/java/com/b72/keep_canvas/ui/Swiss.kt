@@ -55,7 +55,8 @@ class SwissPlan internal constructor(
 private val PLACE_LABELS = setOf("where", "destination", "place", "location", "venue", "city")
 
 /** Sets out the poster for a sheet [w] pixels wide. [tight] is the canvas card: fewer facts and a short subtext. */
-fun swissPlan(id: String, p: Poster, noteTitle: String, w: Float, d: Density, tm: TextMeasurer, tight: Boolean = false): SwissPlan {
+/** [maxH] (canvas cards) is the tallest the sheet may be: a long table then loses its last rows to a "+ n more" line, so nothing is cut off mid-row. */
+fun swissPlan(id: String, p: Poster, noteTitle: String, w: Float, d: Density, tm: TextMeasurer, tight: Boolean = false, maxH: Float = Float.MAX_VALUE): SwissPlan {
     val pad = w * .065f
     val inner = max(1f, w - 2 * pad)
 
@@ -110,7 +111,7 @@ fun swissPlan(id: String, p: Poster, noteTitle: String, w: Float, d: Density, tm
     val shownFacts = if (tight) facts.take(3) else facts
     if (shownFacts.isNotEmpty() || p.rows.isNotEmpty()) parts += Part.Rule(w * .07f)
     shownFacts.forEach { parts += Part.Line(w * .022f, it.label, it.value, label, value); parts += Part.Rule(w * .022f) }
-    p.rows.forEach { (l, v) -> parts += Part.Line(w * .022f, l, v, label, value, end = true); parts += Part.Rule(w * .022f) }
+    val top = ArrayList(parts)
 
     val foot = ArrayList<Part>()
     if (rest.isNotEmpty()) {
@@ -126,9 +127,18 @@ fun swissPlan(id: String, p: Poster, noteTitle: String, w: Float, d: Density, tm
         is Part.Words -> measure(part.text, part.style, part.width, part.maxLines).size.height.toFloat()
         is Part.Line -> max(measure(part.label, part.labelStyle, inner * .3f, 2).size.height, measure(part.value, part.valueStyle, inner * .7f, 3).size.height).toFloat()
     }
-    val height = 2 * pad + (parts + foot).sumOf { heightOf(it).toDouble() }.toFloat()
+    fun total(ps: List<Part>) = 2 * pad + (ps + foot).sumOf { heightOf(it).toDouble() }.toFloat()
+    fun withRows(k: Int): List<Part> {
+        val ps = ArrayList(top)
+        p.rows.take(k).forEach { (l, v) -> ps += Part.Line(w * .022f, l, v, label, value, end = true); ps += Part.Rule(w * .022f) }
+        if (k < p.rows.size) ps += Part.Words(w * .022f, "+ ${p.rows.size - k} MORE", small, inner, 1)
+        return ps
+    }
+    var shown = p.rows.size
+    var all = withRows(shown)
+    while (tight && shown > 0 && total(all) > maxH) { shown--; all = withRows(shown) }
     // an upright sheet at the least, so there is room to breathe
-    return SwissPlan(parts, foot, w, pad, max(height, w * (if (tight) 1.05f else 1.2f)), id)
+    return SwissPlan(all, foot, w, pad, max(total(all), w * (if (tight) 1.05f else 1.2f)), id)
 }
 
 /** Draws a plan. The subtext and anything after it sits at the foot of the sheet. */

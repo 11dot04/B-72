@@ -407,7 +407,7 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val csv = androidx.compose.runtime.remember(note.blocks) { com.b72.keep_canvas.data.ledgerCsv(note.blocks.joinToString("\n") { it.tripText() }) }
             val acts = buildList {
-                if (onStyle != null) add(Triple(Icons.Rounded.ViewAgenda, "Title style", { onDismiss(); onStyle() }))
+                if (onStyle != null) add(Triple(Icons.Rounded.ViewAgenda, "Style", { onDismiss(); onStyle() }))
                 add(Triple(Icons.Rounded.Share, "Share as text", { onDismiss(); onShare() }))
                 if (csv != null) add(Triple(Icons.Rounded.Notes, "Export ledger as CSV", {
                     onDismiss()
@@ -617,7 +617,7 @@ fun LayoutSheet(current: String, onClose: () -> Unit, color: Int = 0, onColor: (
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val now = ornamentOf(current)
                     androidx.compose.material3.FilterChip(now == null, { onPick("script"); onClose() }, label = { Text("None") })
-                    for (ch in 'A'..'Z') androidx.compose.material3.FilterChip(now == ch.toString(), { onPick("script:$ch"); onClose() }, label = { Text(ch.toString(), style = TextStyle(fontFamily = orn, fontSize = 22.sp)) })
+                    for (ch in 'A'..'X') androidx.compose.material3.FilterChip(now == ch.toString(), { onPick("script:$ch"); onClose() }, label = { Text(ch.toString(), style = TextStyle(fontFamily = orn, fontSize = 22.sp)) })
                 }
             } else {
                 Text("Ornaments need the Playlist Ornament font: put it in app/src/main/assets/fonts (any file name with \"ornament\" in it).", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp))

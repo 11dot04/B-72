@@ -17,6 +17,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
@@ -168,7 +169,10 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                                     val relatedOf by androidx.compose.runtime.produceState(emptyList<com.b72.keep_canvas.data.Note>(), note?.id, loaded?.library?.notes?.size) {
                                         value = note?.let { repo.related(it.id) }.orEmpty()
                                     }
-                                    if (note != null) NotePage(note, shared, onBack = { back() }, autoFocus = draft == note.id,
+                                    // a page on its way out takes no taps: one landing on it while it shrinks back would press whatever is under the finger (the photo's viewer, say)
+                                    if (note != null) Box(Modifier.fillMaxSize().then(if (leaving) Modifier.pointerInput(Unit) {
+                                        awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
+                                    } else Modifier)) { NotePage(note, shared, onBack = { back() }, autoFocus = draft == note.id,
                                         onStar = { repo.toggleStar(note.id) }, onTitle = { repo.setTitle(note.id, it) },
                                         onRich = { b, t, sp, ind -> repo.setRich(note.id, b, t, sp, ind) }, onItems = { b, l -> repo.setItems(note.id, b, l) }, onEdit = {},
                                         repo = repo, addFirst = if (addFirst != null && draft == note.id) addFirst else null, onAddFirstDone = { addFirst = null },
@@ -202,7 +206,7 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                                             if (at > 0) { com.b72.keep_canvas.data.Reminders.schedule(ctx.applicationContext, note.id, note.title, at); com.b72.keep_canvas.data.Reminders.askExactOnce(ctx) }
                                             else com.b72.keep_canvas.data.Reminders.cancel(ctx.applicationContext, note.id)
                                         },
-                                    )
+                                    ) }
                                 }
                                 is Screen.Canvas -> BoardScreen(
                                     repo, loaded, screen.tag,

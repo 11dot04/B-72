@@ -804,12 +804,20 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
     val md = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             var n = 0
+            var skipped = 0
             for (u in uris) {
                 val name = ctx.contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "Imported note"
+                // the picker is open to every file (many phones label .md files with a type no filter matches), so the name decides what is read
+                val ext = name.substringAfterLast('.', "").lowercase()
+                if (ext.isNotEmpty() && ext !in setOf("md", "markdown", "mdown", "mkd", "txt", "text")) { skipped++; continue }
                 val text = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull() }
-                if (text != null) { repo.addMarkdown(name, text); n++ }
+                if (text != null && text.none { it == '\u0000' }) { runCatching { repo.addMarkdown(name, text) }.onSuccess { n++ } } else skipped++
             }
-            say(if (n == 0) "Could not read those files" else "Added $n note${if (n == 1) "" else "s"} from markdown")
+            say(when {
+                n == 0 && skipped > 0 -> "Pick .md or .txt files"
+                n == 0 -> "Could not read those files"
+                else -> "Added $n note${if (n == 1) "" else "s"} from markdown" + if (skipped > 0) " ($skipped skipped)" else ""
+            })
         }
     }
     var digestOn by remember { mutableStateOf(com.b72.keep_canvas.data.Digest.enabled(ctx)) }
@@ -900,7 +908,7 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
             ))
             Group("Backup and import", listOf(
                 Entry("Backup and restore", Icons.Rounded.CloudUpload) { drive = true },
-                Entry("Import markdown or text files", Icons.Rounded.Notes) { md.launch(arrayOf("text/markdown", "text/x-markdown", "text/plain", "application/octet-stream")) },
+                Entry("Import markdown or text files", Icons.Rounded.Notes) { md.launch(arrayOf("*/*")) },
                 Entry("Import from Google Keep", Icons.Rounded.Notes) { keep.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) },
             ))
             if (drive) DriveSheet(

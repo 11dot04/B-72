@@ -328,7 +328,7 @@ class RichState(text: String, spans: List<Span>, var indent: Boolean) {
         for (ls in starts.reversed()) {
             val t = tv.text
             val l = t.substring(ls, lineEnd(t, ls))
-            replaceRange(ls, markerLen(l), if (off) "" else if (numbered) "1. " else "\u2022 ")
+            replaceRange(ls, markerLen(l), if (off) "" else if (numbered) "1. " else "\u2022 ", caretAfter = true)
         }
         renumber()
     }
