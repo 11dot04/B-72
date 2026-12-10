@@ -4,9 +4,14 @@ The newest version is on top. The release workflow uses the section for the tag 
 
 ## Unreleased
 
+**Library and sharing**
+- Books stand on the shelf as their covers, with a hinge, a block of pages and a shadow on the ledge; the book in the middle comes forward. Films are posters with a ticket stub (runtime and rating) that drops in beneath the one in front. Both now scroll and snap like the song and recipe shelves, and the old spine, fan and cube views are gone.
+- Share as image has more looks: Poster, Paper, Object, Panel and Ticket join the reeded and frosted glass, and Auto picks glass only for colourful, soft artwork.
+
 **Drawing and storage**
 - Drawings can be reopened and edited: the strokes, paper, pattern and photo are saved with the picture. Draw over a photo, or trace it with the photo's opacity lowered.
 - The full-screen drawing page has endless paper across the full width that grows as you pan or draw past the edge; pens (pen, marker, highlighter, eraser), six sizes, paper colours, patterns, copy text from handwriting, share as image. Its menu sections fold away.
+- The pen follows pressure on a stylus and speed on a finger (faster is finer), with finer starts and ends; it can be turned off in the menu. The marker is solid with a flat tip and the highlighter see-through, so the three no longer look alike. Drawings saved before this still open unchanged.
 - Notes are stored in a local SQLite database, imported safely from the previous files and verified before use.
 - Navigation uses Navigation 3. A small illustration related to the note's subject sits at the end of a note.
 
