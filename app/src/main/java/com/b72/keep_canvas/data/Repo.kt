@@ -493,18 +493,30 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
     // ---- inline editing: the note page edits in place, so each field saves on its own
 
     /** A new note with one empty block of [kind] (text or checklist), ready to type into. Returns its id. */
-    fun newDraft(kind: Kind, tag: String? = null): String {
+    fun newDraft(kind: Kind, tag: String? = null, starter: Boolean = false): String {
         val id = (System.currentTimeMillis() * 1000).toString()
-        val b = if (kind == Kind.Checklist) newBlock(Kind.Checklist, "in_$id", title = "List", items = listOf(""))
-        else newBlock(Kind.Text, "in_$id")
-        upsert(Note(id = id, blocks = listOf(b), tags = listOfNotNull(tag)))
+        // a profile made for something can start a plain note or checklist with its first lines (a dated title, a packing list)
+        val kit = if (starter) Kits.forProfile(profileId) else null
+        val st = if (kind == Kind.Checklist) kit?.startList else kit?.start
+        val b = if (kind == Kind.Checklist) newBlock(Kind.Checklist, "in_$id", title = "List", items = st?.items.orEmpty().filter { it.isNotBlank() } + "")
+        else newBlock(Kind.Text, "in_$id", body = st?.body.orEmpty())
+        val title = st?.titleNow().orEmpty()
+        val blocks = if (title.isNotBlank()) listOf(newBlock(Kind.Bare, "t${System.nanoTime()}", title = title), b) else listOf(b)
+        upsert(Note(id = id, blocks = blocks, tags = listOfNotNull(tag)))
+        // a note left exactly as it began is not worth keeping
+        if (st != null) note(id)?.let { seeded[id] = it.blocks.map { x -> listOf(x.title, x.body, x.items) } }
         return id
     }
+
+    private val seeded = HashMap<String, List<Any?>>()
+
+    fun addTag(noteId: String, tag: String) { note(noteId)?.let { n -> if (n.tags.none { it.equals(tag, true) }) upsert(n.copy(tags = n.tags + tag)) } }
 
     /** Throws away a note that was started and left blank. */
     fun discardIfEmpty(id: String) {
         val n = note(id) ?: return
-        val blank = n.blocks.all { b ->
+        val untouched = seeded[id]?.let { it == n.blocks.map { x -> listOf(x.title, x.body, x.items) } } == true
+        val blank = untouched || n.blocks.all { b ->
             when (b.kind) {
                 Kind.Text, Kind.Bare -> b.body.isBlank() && b.title.isBlank()
                 Kind.Checklist -> b.checkItems.all { it.isBlank() }
