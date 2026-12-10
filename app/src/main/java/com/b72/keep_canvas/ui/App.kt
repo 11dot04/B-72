@@ -94,8 +94,8 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     // a note started from a + button is not opened: it is a card holding only what was asked for, and when it is kept it lands in the list as a tile
     var cardFor by remember { mutableStateOf<Pair<String, String>?>(null) }
     fun begin(kind: Kind, tag: String?) {
-        if (kind == Kind.Checklist) { val id = repo.newDraft(kind, tag); draft = id; show(id) }
-        else { val id = repo.newDraft(Kind.Text, tag); draft = id; show(id); addFirst = when (kind) { Kind.Photo -> "photo"; Kind.Quote -> "quote"; Kind.Link -> "link"; Kind.Film -> "film"; Kind.Book -> "book"; Kind.Track -> "track"; Kind.Recipe -> "recipe"; Kind.Audio -> "audio"; Kind.Drawing -> "draw"; else -> null } }
+        if (kind == Kind.Checklist) { val id = repo.newDraft(kind, tag, starter = true); draft = id; show(id) }
+        else { val id = repo.newDraft(Kind.Text, tag, starter = kind == Kind.Text); draft = id; show(id); addFirst = when (kind) { Kind.Photo -> "photo"; Kind.Quote -> "quote"; Kind.Link -> "link"; Kind.Film -> "film"; Kind.Book -> "book"; Kind.Track -> "track"; Kind.Recipe -> "recipe"; Kind.Audio -> "audio"; Kind.Drawing -> "draw"; else -> null } }
     }
     // something shared from another app opens a new note, ready to save
     LaunchedEffect(share, loaded != null) {

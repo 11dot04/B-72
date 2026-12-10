@@ -151,7 +151,9 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
     var text by remember { mutableStateOf("") }
     var text2 by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    val drawing = remember { DrawState() }
+    val kitHere = com.b72.keep_canvas.data.Kits.forProfile(repo.profileId)
+    val drawing = remember { DrawState().also { it.useKit(kitHere) } }
+    var text3 by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Cand>>(emptyList()) }
     var err by remember { mutableStateOf("") }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
@@ -228,9 +230,26 @@ fun AddSheet(repo: Repo, noteId: String, hasList: Boolean, initial: String? = nu
                     "quote" -> {
                         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus), label = { Text("The quote") }, minLines = 2)
                         OutlinedTextField(text2, { text2 = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Who said it") }, singleLine = true)
-                        Button({
-                            if (text.isNotBlank()) { repo.appendBlock(noteId, newBlock(Kind.Quote, "q${System.nanoTime()}", title = text2.trim(), body = text.trim())); onClose() }
-                        }, Modifier.padding(top = 12.dp)) { Text("Add quote") }
+                        // a notebook of quotes keeps where each one came from: a book and page, or a link
+                        val sourced = kitHere?.id == "commonplace" || kitHere?.id == "reading"
+                        if (sourced) OutlinedTextField(text3, { text3 = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Source: book and page, or a link") }, singleLine = true)
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button({
+                                if (text.isNotBlank()) {
+                                    val src = text3.trim()
+                                    val isLink = src.startsWith("http")
+                                    val from = listOf(text2.trim(), if (isLink) "" else src).filter { it.isNotEmpty() }.joinToString(" · ")
+                                    repo.appendBlock(noteId, newBlock(Kind.Quote, "q${System.nanoTime()}", title = from, body = text.trim()))
+                                    if (isLink) repo.appendLink(noteId, src)
+                                    if (sourced) repo.addTag(noteId, "quote")
+                                    onClose()
+                                }
+                            }) { Text("Add quote") }
+                            if (sourced) androidx.compose.material3.TextButton({
+                                val clip = ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                                if (clip.isNotBlank()) text = clip.trim()
+                            }) { Text("Paste") }
+                        }
                     }
                     "link", "recipe" -> {
                         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus), label = { Text(if (m == "link") "Web address" else "Address of a recipe page") }, singleLine = true)

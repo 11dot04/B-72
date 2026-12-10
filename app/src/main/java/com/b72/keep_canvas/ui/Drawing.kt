@@ -258,6 +258,13 @@ class DrawState {
     }
 }
 
+/** A profile made for something starts its drawings on the paper and pattern that use likes. */
+fun DrawState.useKit(k: com.b72.keep_canvas.data.Kit?) {
+    if (k == null) return
+    k.paper?.let { paper = Color(it) }
+    pattern = k.pattern.coerceIn(0, PATTERNS.lastIndex)
+}
+
 /** A drawing saved earlier, opened again: its strokes, paper, page and photo as they were. */
 fun drawStateOf(b: Block): DrawState = DrawState().apply {
     b.str("ink")?.let { s -> lines = InkData.decode(s).map { k -> Pen(List(k.xy.size / 2) { Offset(k.xy[it * 2], k.xy[it * 2 + 1]) }, Color(k.color), k.width) } }
