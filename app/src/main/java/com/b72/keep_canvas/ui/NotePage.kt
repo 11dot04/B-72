@@ -342,7 +342,7 @@ fun NotePage(
                                 .align(Alignment.TopCenter)
                                 .offset { androidx.compose.ui.unit.IntOffset(0, -lift.roundToInt()) }
                                 .shared(shared, "img-${note.id}")
-                                .clickable(onClickLabel = "View photo") { viewer = 0 },
+                                .viewable { viewer = 0 },
                         )
                     }
                 } else if (photos.size == 1) {
@@ -355,7 +355,7 @@ fun NotePage(
                             .aspectRatio((1 / b.aspect).toFloat().coerceIn(.625f, 1.6f))
                             .shared(shared, "img-${note.id}")
                             .clip(RoundedCornerShape(28.dp))
-                            .clickable(onClickLabel = "View photo") { viewer = 0 },
+                            .viewable { viewer = 0 },
                     )
                 } else {
                     Spacer(Modifier.height(20.dp))
@@ -365,7 +365,7 @@ fun NotePage(
                         itemSpacing = 8.dp,
                         modifier = Modifier.fillMaxWidth().height(w * .7f).shared(shared, "img-${note.id}"),
                     ) { i ->
-                        PhotoImage(photos[i].path!!, 1000, tint, pal.primary, Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge).clickable(onClickLabel = "View photo") { viewer = i })
+                        PhotoImage(photos[i].path!!, 1000, tint, pal.primary, Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge).viewable { viewer = i })
                     }
                 }
             }

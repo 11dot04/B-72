@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.FormatStrikethrough
 import androidx.compose.material.icons.rounded.FormatUnderlined
-import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -524,7 +523,7 @@ fun FormatBar(st: RichState, onDone: () -> Unit, modifier: Modifier = Modifier) 
             btn(Icons.Rounded.FormatUnderlined, "Underline", st.has("u")) { st.toggle("u") }
             btn(Icons.Rounded.FormatStrikethrough, "Strike", st.has("s")) { st.toggle("s") }
             gap()
-            btn(Icons.Rounded.Highlight, "Highlight", st.has("hl")) { st.toggle("hl") }
+            btn(HighlighterIcon, "Highlight", st.has("hl")) { st.toggle("hl") }
             btn(null, "H", st.has("h1")) { st.toggle("h1") }
             btn(null, "h", st.has("h2")) { st.toggle("h2") }
             btn(null, "A", st.has("cur"), script = true) { st.toggle("cur") }

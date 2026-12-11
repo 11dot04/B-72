@@ -100,7 +100,7 @@ private fun onColor(c: Color) = if (c.luminance() > .5f) Color(0xFF14110F) else 
 
 @Composable
 private fun Snap(photo: Block, pal: NotePalette, tint: Boolean, aspect: Float, modifier: Modifier, shape: Shape = RoundedCornerShape(20.dp), onView: () -> Unit) {
-    PhotoImage(photo.path!!, 900, tint, pal.primary, modifier.aspectRatio(aspect).clip(shape).clickable(onClickLabel = "View photo", onClick = onView))
+    PhotoImage(photo.path!!, 900, tint, pal.primary, modifier.aspectRatio(aspect).clip(shape).viewable(onView))
 }
 
 /** Average brightness (0..1) of an area of a "cover"-fitted photo, so the title can pick light or dark ink. */
@@ -146,7 +146,7 @@ fun CoverBlock(title: String, photo: Block, pal: NotePalette, seed: String, tint
             }
         }
         if (roomy) Box(Modifier.fillMaxWidth().aspectRatio(.8f).clip(shape)) {
-            PhotoImage(photo.path!!, 1200, tint, pal.primary, Modifier.fillMaxSize().clickable(onClickLabel = "View photo", onClick = onView))
+            PhotoImage(photo.path!!, 1200, tint, pal.primary, Modifier.fillMaxSize().viewable(onView))
             type(ink, Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 16.dp).rotate(if (seedOf(seed) % 2 == 0) -3f else 3f))
             cut?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         } else Column {
@@ -176,7 +176,7 @@ fun PosterHeader(title: String, photo: Block, tags: List<String>, pal: NotePalet
                         layout(c.maxWidth, p.height) { p.place(if (left) -extra.roundToPx() else 0, 0) }
                     },
                 ) {
-                    PhotoImage(photo.path!!, 1000, tint, pal.primary, Modifier.fillMaxWidth().aspectRatio(.74f).clickable(onClickLabel = "View photo", onClick = onView))
+                    PhotoImage(photo.path!!, 1000, tint, pal.primary, Modifier.fillMaxWidth().aspectRatio(.74f).viewable(onView))
                     Column(Modifier.padding(start = if (left) extra else 0.dp, end = if (left) 0.dp else extra, top = 10.dp).clickable(onClickLabel = "Edit title", onClick = onTitle)) {
                         Text(tags.firstOrNull()?.uppercase() ?: "NOTE", style = cap, modifier = Modifier.padding(bottom = 4.dp))
                         for (l in upper(title, 4)) FitLine(l, flexStyle(400.sp, wght = 900, wdth = 56f, lh = .86f), pal.fg, min = 16f)
@@ -243,3 +243,10 @@ fun ScriptTitle(title: String, pal: NotePalette, modifier: Modifier = Modifier) 
         Box(Modifier.padding(top = 8.dp).width(56.dp).height(3.dp).background(pal.primary))
     }
 }
+
+/** Whether a photo on the page opens its viewer. Off while the page shrinks back to its card, so a tap then falls through to the card instead of opening the photo. */
+val LocalPhotosLive = androidx.compose.runtime.compositionLocalOf { true }
+
+@Composable
+fun Modifier.viewable(onClick: () -> Unit): Modifier =
+    if (LocalPhotosLive.current) clickable(onClickLabel = "View photo", onClick = onClick) else this

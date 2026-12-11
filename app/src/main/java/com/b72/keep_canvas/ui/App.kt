@@ -169,10 +169,8 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                                     val relatedOf by androidx.compose.runtime.produceState(emptyList<com.b72.keep_canvas.data.Note>(), note?.id, loaded?.library?.notes?.size) {
                                         value = note?.let { repo.related(it.id) }.orEmpty()
                                     }
-                                    // a page on its way out takes no taps: one landing on it while it shrinks back would press whatever is under the finger (the photo's viewer, say)
-                                    if (note != null) Box(Modifier.fillMaxSize().then(if (leaving) Modifier.pointerInput(Unit) {
-                                        awaitPointerEventScope { while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() } }
-                                    } else Modifier)) { NotePage(note, shared, onBack = { back() }, autoFocus = draft == note.id,
+                                    // a page on its way out has inert photos: a tap landing on one while it shrinks back goes through to the note's card underneath
+                                    if (note != null) androidx.compose.runtime.CompositionLocalProvider(LocalPhotosLive provides !leaving) { NotePage(note, shared, onBack = { back() }, autoFocus = draft == note.id,
                                         onStar = { repo.toggleStar(note.id) }, onTitle = { repo.setTitle(note.id, it) },
                                         onRich = { b, t, sp, ind -> repo.setRich(note.id, b, t, sp, ind) }, onItems = { b, l -> repo.setItems(note.id, b, l) }, onEdit = {},
                                         repo = repo, addFirst = if (addFirst != null && draft == note.id) addFirst else null, onAddFirstDone = { addFirst = null },

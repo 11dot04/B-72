@@ -908,8 +908,8 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
             ))
             Group("Backup and import", listOf(
                 Entry("Backup and restore", Icons.Rounded.CloudUpload) { drive = true },
-                Entry("Import markdown or text files", Icons.Rounded.Notes) { md.launch(arrayOf("*/*")) },
-                Entry("Import from Google Keep", Icons.Rounded.Notes) { keep.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) },
+                Entry("Import markdown or text files", Icons.Rounded.Notes, keepOpen = true) { md.launch(arrayOf("*/*")) },
+                Entry("Import from Google Keep", Icons.Rounded.Notes, keepOpen = true) { keep.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) },
             ))
             if (drive) DriveSheet(
                 repo,

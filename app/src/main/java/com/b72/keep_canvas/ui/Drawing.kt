@@ -45,7 +45,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Gesture
-import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.AlertDialog
@@ -207,14 +206,81 @@ class Pen(val pts: List<Offset>, val color: Color, val width: Float, val k: Floa
     val path: Path by lazy(LazyThreadSafetyMode.NONE) { smooth(pts) }
     val flat: Boolean get() = color.alpha < .9f || tip == 1
     val varies: Boolean get() = k != null && k.size == pts.size && pts.size >= 3
+    val seeThrough: Boolean get() = color.alpha < .9f
+    /** A pressure stroke as one filled outline, so its width flows instead of stepping from segment to segment. */
+    val ribbon: Path by lazy(LazyThreadSafetyMode.NONE) { ribbonOf(relax(pts), blur(blur(k!!, 4), 3), width) }
+    /** A see-through stroke cut where it crosses itself, so each pass lays its own layer of ink. */
+    val chunks: List<Path> by lazy(LazyThreadSafetyMode.NONE) { chunksOf(pts, width) }
+}
+
+private fun relax(p: List<Offset>): List<Offset> =
+    if (p.size < 3) p else List(p.size) { i -> if (i == 0 || i == p.size - 1) p[i] else Offset(p[i - 1].x * .25f + p[i].x * .5f + p[i + 1].x * .25f, p[i - 1].y * .25f + p[i].y * .5f + p[i + 1].y * .25f) }
+
+private fun blur(k: FloatArray, r: Int): FloatArray = FloatArray(k.size) { i ->
+    var s = 0f; var n = 0
+    for (j in maxOf(0, i - r)..minOf(k.size - 1, i + r)) { s += k[j]; n++ }
+    s / n
+}
+
+private fun ribbonOf(p: List<Offset>, k: FloatArray, width: Float): Path = Path().apply {
+    val n = p.size
+    val dx = FloatArray(n); val dy = FloatArray(n)
+    for (i in 0 until n) {
+        val a = p[maxOf(0, i - 1)]; val b = p[minOf(n - 1, i + 1)]
+        var x = b.x - a.x; var y = b.y - a.y
+        val l = kotlin.math.sqrt(x * x + y * y)
+        if (l < 1e-4f) { x = if (i > 0) dx[i - 1] else 1f; y = if (i > 0) dy[i - 1] else 0f } else { x /= l; y /= l }
+        dx[i] = x; dy[i] = y
+    }
+    fun h(i: Int) = width * k[i] / 2f
+    moveTo(p[0].x - dy[0] * h(0), p[0].y + dx[0] * h(0))
+    for (i in 1 until n) lineTo(p[i].x - dy[i] * h(i), p[i].y + dx[i] * h(i))
+    val e = n - 1
+    for (t in 1..7) {
+        val a = t / 8f * Math.PI.toFloat(); val c = kotlin.math.cos(a); val s = kotlin.math.sin(a)
+        lineTo(p[e].x + h(e) * (-dy[e] * c + dx[e] * s), p[e].y + h(e) * (dx[e] * c + dy[e] * s))
+    }
+    for (i in e downTo 0) lineTo(p[i].x + dy[i] * h(i), p[i].y - dx[i] * h(i))
+    for (t in 1..7) {
+        val a = t / 8f * Math.PI.toFloat(); val c = kotlin.math.cos(a); val s = kotlin.math.sin(a)
+        lineTo(p[0].x + h(0) * (dy[0] * c - dx[0] * s), p[0].y + h(0) * (-dx[0] * c - dy[0] * s))
+    }
+    close()
+}
+
+private fun chunksOf(src: List<Offset>, w: Float): List<Path> {
+    if (src.size < 3) return listOf(smooth(src))
+    // a flat tip's ends reach half a width past the last point; chunks have butt ends, so the stroke's own two ends are extended
+    fun push(a: Offset, b: Offset): Offset {
+        val x = a.x - b.x; val y = a.y - b.y; val l = kotlin.math.sqrt(x * x + y * y)
+        return if (l < 1e-4f) a else Offset(a.x + x / l * w / 2f, a.y + y / l * w / 2f)
+    }
+    val p = src.toMutableList()
+    p[0] = push(p[0], p[1]); p[p.size - 1] = push(p[p.size - 1], p[p.size - 2])
+    val s = FloatArray(p.size)
+    for (i in 1 until p.size) s[i] = s[i - 1] + (p[i] - p[i - 1]).getDistance()
+    val out = ArrayList<Path>()
+    var c0 = 0
+    for (i in 1 until p.size) {
+        var j = c0
+        while (j < i && s[i] - s[j] > w * 1.6f) {
+            if ((p[i] - p[j]).getDistance() < w * .9f) {
+                if (i - 1 > c0) out += smooth(p.subList(c0, i))
+                c0 = i - 1
+                break
+            }
+            j++
+        }
+    }
+    out += smooth(p.subList(c0, p.size))
+    return out
 }
 
 /** A stroke as it is drawn: one sweep for an even line, a run of rounded segments for one whose width changes. */
 private fun DrawScope.drawPen(p: Pen) {
-    if (p.varies) {
-        val k = p.k!!
-        for (i in 1 until p.pts.size) drawLine(p.color, p.pts[i - 1], p.pts[i], p.width * (k[i - 1] + k[i]) / 2f, StrokeCap.Round)
-    } else drawPath(p.path, p.color, style = Stroke(p.width, cap = if (p.flat) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
+    if (p.varies) drawPath(p.ribbon, p.color)
+    else if (p.seeThrough && p.pts.size >= 3) for (c in p.chunks) drawPath(c, p.color, style = Stroke(p.width, cap = StrokeCap.Butt, join = StrokeJoin.Round))
+    else drawPath(p.path, p.color, style = Stroke(p.width, cap = if (p.flat) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 enum class Tool { Pen, Marker, Highlighter, Erase }
@@ -421,7 +487,7 @@ fun DrawSurface(
                         lastPos = ch.position; lastT = ch.uptimeMillis
                         val stylus = ch.type == PointerType.Stylus
                         val target = if (stylus) .35f + .9f * ch.pressure.coerceIn(0f, 1f) else 1.15f - .55f * ((v - .3f) / 2.2f).coerceIn(0f, 1f)
-                        ease += (target - ease) * (if (stylus) .5f else .25f)
+                        ease += (target - ease) * (if (stylus) .35f else .12f)
                         return ease
                     }
                     if (!fingerMoves) {
@@ -535,10 +601,9 @@ private suspend fun renderTo(f: java.io.File, st: DrawState, paper: Color) {
             style = android.graphics.Paint.Style.STROKE; strokeWidth = l.width; color = l.color.toArgb()
             strokeCap = if (l.flat) android.graphics.Paint.Cap.SQUARE else android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
         }
-        if (l.varies) {
-            val k = l.k!!
-            for (i in 1 until l.pts.size) { p.strokeWidth = l.width * (k[i - 1] + k[i]) / 2f; cv.drawLine(l.pts[i - 1].x, l.pts[i - 1].y, l.pts[i].x, l.pts[i].y, p) }
-        } else cv.drawPath(l.path.asAndroidPath(), p)
+        if (l.varies) { p.style = android.graphics.Paint.Style.FILL; cv.drawPath(l.ribbon.asAndroidPath(), p) }
+        else if (l.seeThrough && l.pts.size >= 3) { p.strokeCap = android.graphics.Paint.Cap.BUTT; for (c in l.chunks) cv.drawPath(c.asAndroidPath(), p) }
+        else cv.drawPath(l.path.asAndroidPath(), p)
     }
     f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
 }
@@ -578,9 +643,17 @@ private val EraserIcon: ImageVector by lazy {
     ).build()
 }
 
+/** A highlighter pen with its stroke beneath it (the icon set's "highlight" is a torch). */
+val HighlighterIcon: ImageVector by lazy {
+    ImageVector.Builder("Highlighter", 24.dp, 24.dp, 24f, 24f).addPath(
+        addPathNodes("M16.2,2.9L20.6,7.3L13.1,14.8L8.7,10.4Z M8.1,11L12.5,15.4L10.9,17L6.3,17L5.6,13.5Z M2.5,19.2L21.5,19.2A1.25,1.25 0 0 1 21.5,21.7L2.5,21.7A1.25,1.25 0 0 1 2.5,19.2Z"),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
+
 private val TOOLS = listOf(
     Triple(Tool.Pen, Icons.Rounded.Draw, "Pen"), Triple(Tool.Marker, Icons.Rounded.Gesture, "Marker"),
-    Triple(Tool.Highlighter, Icons.Rounded.Highlight, "Highlighter"), Triple(Tool.Erase, EraserIcon, "Eraser"),
+    Triple(Tool.Highlighter, HighlighterIcon, "Highlighter"), Triple(Tool.Erase, EraserIcon, "Eraser"),
 )
 
 /** The ink swatches: the chosen one is drawn larger, as in a paint box. */
