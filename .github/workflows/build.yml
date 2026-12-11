@@ -47,6 +47,15 @@ jobs:
           curl -fsSL "https://raw.githubusercontent.com/google/fonts/main/ofl/robotoflex/RobotoFlex%5BGRAD%2CXOPQ%2CXTRA%2CYOPQ%2CYTAS%2CYTDE%2CYTFI%2CYTLC%2CYTUC%2Copsz%2Cslnt%2Cwdth%2Cwght%5D.ttf" -o $d/robotoflex.ttf || { rm -f $d/robotoflex.ttf; echo "Roboto Flex not fetched; continuing"; }
           ls -l $d
 
+      # Optional: Shantell Sans (handwriting-like, OFL) for the journal profile's text, and Modak (OFL) for sticker text. Missing files just leave those out.
+      - name: Fetch Shantell Sans and Modak
+        run: |
+          d=app/src/main/res/font
+          B=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fsSL "$B/shantellsans/ShantellSans%5BBNCE%2CINFM%2CSPAC%2Cwght%5D.ttf" -o $d/shantellsans.ttf || { rm -f $d/shantellsans.ttf; echo "Shantell Sans not fetched; continuing"; }
+          curl -fsSL "$B/modak/Modak-Regular.ttf" -o $d/modak.ttf || { rm -f $d/modak.ttf; echo "Modak not fetched; continuing"; }
+          ls -l $d
+
       # Optional: a small sentence-embedding model (about 6 MB) that makes "Related" understand meaning, not just words.
       # If the download fails the app still works on word overlap alone.
       - name: Fetch language model
