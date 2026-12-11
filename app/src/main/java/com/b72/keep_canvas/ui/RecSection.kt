@@ -176,6 +176,7 @@ fun RecSection(b: Block, noteTitle: String, pal: NotePalette, w: Dp, modifier: M
                 }
                 if (pickCover && onCover != null) CoverPicker(b.title.ifBlank { noteTitle }, v("author"), onPick = onCover, onDismiss = { pickCover = false })
                 if (v("overview").isNotEmpty()) Text(v("overview"), maxLines = if (book) 8 else 6, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp), color = fg.copy(alpha = .78f), modifier = Modifier.padding(top = 16.dp))
+                OpenInRow(b, noteTitle, fg)
                 Notes("YOUR THOUGHTS", b.body, fg)
             }
             Kind.Track -> {
@@ -216,6 +217,7 @@ fun RecSection(b: Block, noteTitle: String, pal: NotePalette, w: Dp, modifier: M
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("OPEN IN ${v("src").ifEmpty { "APP" }.uppercase()}")
                     }
                 }
+                OpenInRow(b, noteTitle, fg)
                 if (v("lyric").isNotBlank()) LyricsCard(v("lyric"), b.title, v("artist"), b.id, Modifier.padding(top = 18.dp), onEdit = onLyric?.let { { lyricSheet = true } })
                 else if (onLyric != null) androidx.compose.material3.TextButton({ lyricSheet = true }, Modifier.padding(top = 6.dp)) { Text("Add a lyrics card") }
                 if (lyricSheet && onLyric != null) LyricsSheet(b.title, v("artist"), v("lyric"), onLyric) { lyricSheet = false }
