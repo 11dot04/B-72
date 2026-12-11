@@ -140,6 +140,7 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
     val mark = markOf(s.k)
     val stamp = stampOf(s.k)
     val ding = dingOf(s.k)
+    val glyphKey = glyphOf(s.k)
     val isText = s.k.startsWith("t:")
     val pal = LocalMarkColors.current
     val aspect = if (s.h > 0f && s.w > 0f) s.h / s.w else mark?.aspect ?: stamp?.aspect ?: 1f
@@ -179,6 +180,7 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
                 )
             }
         }
+        else if (glyphKey != null) GlyphStampView(glyphKey.first, glyphKey.second, s.c, Modifier.fillMaxWidth())
         else if (ding != null) DingView(ding.first, ding.second, s.c, Modifier.fillMaxWidth())
         else if (stamp != null) StampView(stamp, s.c, s.id.hashCode(), Modifier.fillMaxWidth())
         else if (mark != null) Canvas(Modifier.fillMaxWidth().aspectRatio(1f / aspect)) { drawMark(mark, 0f, 0f, size.width, pal[s.c.mod(pal.size)], s.id.hashCode(), if (s.h > 0f) size.height else -1f) }
@@ -195,7 +197,7 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
 fun PlacedBar(st: PlacedState, modifier: Modifier = Modifier, onEdit: (String) -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     val sel = st.items.firstOrNull { it.id == st.selected } ?: return
-    val isMark = sel.k.startsWith("m:") || sel.k.startsWith("x:") || sel.k.startsWith("d:")
+    val isMark = sel.k.startsWith("m:") || sel.k.startsWith("x:") || sel.k.startsWith("d:") || glyphOf(sel.k) != null
     Row(
         modifier.clip(CircleShape).background(cs.tertiary).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -221,7 +223,9 @@ fun PlacedTray(marks: Boolean, stickers: List<String>, onStamp: (String, Int) ->
             if (marks) {
                 Spacer(Modifier.height(12.dp))
                 val dings = remember { availableDings() }
+                val glyphs = glyphSections(color, onStamp)
                 LazyVerticalGrid(GridCells.Fixed(4), Modifier.height(420.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    glyphs()
                     for (g in listOf("Ornament", "Marks", "Nature", "Play", "Type")) {
                         val of = dings.filter { it.group == g }
                         if (of.isEmpty()) continue

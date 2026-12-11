@@ -165,7 +165,7 @@ private val resFonts = HashMap<String, androidx.compose.ui.text.font.FontFamily>
 private val resMissed = HashSet<String>()
 
 /** A font the app ships in res/font, by file name (playlist_script, playlist_ornament), or null if the build does not have it. */
-private fun resFamily(ctx: android.content.Context, name: String): androidx.compose.ui.text.font.FontFamily? {
+internal fun resFamily(ctx: android.content.Context, name: String): androidx.compose.ui.text.font.FontFamily? {
     resFonts[name]?.let { return it }
     if (name in resMissed) return null
     val id = ctx.resources.getIdentifier(name, "font", ctx.packageName)
