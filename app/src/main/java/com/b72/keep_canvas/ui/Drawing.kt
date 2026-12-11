@@ -80,6 +80,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -283,7 +286,7 @@ private fun DrawScope.drawPen(p: Pen) {
     else drawPath(p.path, p.color, style = Stroke(p.width, cap = if (p.flat) StrokeCap.Square else StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-enum class Tool { Pen, Marker, Highlighter, Erase }
+enum class Tool { Pen, Marker, Highlighter, Erase, Lasso }
 
 /** Everything about a drawing in progress, so the small sheet and the full screen are two views of the same one. */
 @Stable
@@ -313,9 +316,55 @@ class DrawState {
     var bgAlpha by mutableFloatStateOf(1f)
     var bgKeep by mutableStateOf(true)
 
-    fun commit(next: List<Pen>) { undos.add(lines); redos.clear(); lines = next }
-    fun undo() { undos.removeLastOrNull()?.let { redos.add(lines); lines = it } }
-    fun redo() { redos.removeLastOrNull()?.let { undos.add(lines); lines = it } }
+    fun commit(next: List<Pen>) { undos.add(lines); redos.clear(); lines = next; sel = emptySet() }
+    fun undo() { undos.removeLastOrNull()?.let { redos.add(lines); lines = it; sel = emptySet() } }
+    fun redo() { redos.removeLastOrNull()?.let { undos.add(lines); lines = it; sel = emptySet() } }
+
+    /** The lasso: the loop being drawn, the strokes it has picked (by place in [lines]), and how far they are being dragged. */
+    val lasso = mutableStateListOf<Offset>()
+    var sel by mutableStateOf<Set<Int>>(emptySet())
+    var shift by mutableStateOf(Offset.Zero)
+
+    /** The box around the picked strokes, where they sit now (dragging included). */
+    fun selRect(): Rect? {
+        var r: Rect? = null
+        for (i in sel) {
+            val p = lines.getOrNull(i) ?: continue
+            val h = p.width / 2f
+            for (q in p.pts) {
+                val b = Rect(q.x - h + shift.x, q.y - h + shift.y, q.x + h + shift.x, q.y + h + shift.y)
+                r = r?.let { Rect(minOf(it.left, b.left), minOf(it.top, b.top), maxOf(it.right, b.right), maxOf(it.bottom, b.bottom)) } ?: b
+            }
+        }
+        return r
+    }
+    private fun moved(p: Pen, d: Offset) = Pen(p.pts.map { it + d }, p.color, p.width, p.k, p.tip)
+    fun dropSel() { val keep = lines.filterIndexed { i, _ -> i !in sel }; commit(keep) }
+    fun copySel() {
+        val d = Offset(24f, 24f)
+        val extra = lines.filterIndexed { i, _ -> i in sel }.map { moved(it, d) }
+        val n = lines.size
+        commit(lines + extra)
+        sel = extra.indices.map { n + it }.toSet()
+    }
+    fun endLasso(grab: Boolean) {
+        if (grab) {
+            val d = shift; shift = Offset.Zero
+            if (d.getDistance() > 0.5f) { val keep = sel; commit(lines.mapIndexed { i, p -> if (i in keep) moved(p, d) else p }); sel = keep }
+        } else if (lasso.size >= 3) {
+            val poly = lasso.toList()
+            fun inside(o: Offset): Boolean {
+                var c = false; var j = poly.size - 1
+                for (i in poly.indices) {
+                    if ((poly[i].y > o.y) != (poly[j].y > o.y) && o.x < (poly[j].x - poly[i].x) * (o.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x) c = !c
+                    j = i
+                }
+                return c
+            }
+            sel = lines.indices.filter { i -> lines[i].pts.let { pts -> pts.count { inside(it) } * 2 >= pts.size } }.toSet()
+        }
+        lasso.clear()
+    }
 
     /** What a stroke is drawn in with the pen as it is set now, on [paper]. */
     fun colorOn(paper: Color): Color {
@@ -467,6 +516,9 @@ fun DrawSurface(
                     // once a pen has been used, a finger only moves the page
                     val fingerMoves = !fixed && s.stylusSeen && down.type == PointerType.Touch
                     val erasing = s.tool == Tool.Erase
+                    val lassoing = s.tool == Tool.Lasso
+                    var grab = false
+                    var grabFrom = Offset.Zero
                     val before = s.lines
                     var multi = fingerMoves
                     val reach = eraseReach / view.sc
@@ -492,7 +544,13 @@ fun DrawSurface(
                     }
                     if (!fingerMoves) {
                         val first = at(down.position)
-                        if (erasing) wipe(first) else { s.live.clear(); s.liveK.clear(); s.live.add(first); s.liveK.add(ease) }
+                        if (erasing) wipe(first)
+                        else if (lassoing) {
+                            val box = s.selRect()
+                            grab = box != null && Rect(box.left - 24f / view.sc, box.top - 24f / view.sc, box.right + 24f / view.sc, box.bottom + 24f / view.sc).contains(first)
+                            grabFrom = first
+                            if (!grab) { s.sel = emptySet(); s.lasso.clear(); s.lasso.add(first) }
+                        } else { s.live.clear(); s.liveK.clear(); s.live.add(first); s.liveK.add(ease) }
                     }
                     down.consume()
                     // a stroke held still at its end turns into a clean line, polygon or ellipse
@@ -511,7 +569,7 @@ fun DrawSurface(
                         val twoFingers = pressed >= 2 && down.type != PointerType.Stylus
                         if ((twoFingers || fingerMoves) && !fixed) {
                             // a second finger turns what was begun into moving the page: the stroke is dropped, an erase put back
-                            if (!multi) { multi = true; s.live.clear(); s.lines = before }
+                            if (!multi) { multi = true; s.live.clear(); s.lasso.clear(); s.shift = Offset.Zero; s.lines = before }
                             view.zoom(ev.calculateCentroid(), ev.calculateZoom(), ev.calculatePan())
                             ev.changes.forEach { if (it.positionChanged()) it.consume() }
                         } else if (!multi) {
@@ -519,6 +577,7 @@ fun DrawSurface(
                             if (ch != null && ch.pressed) {
                                 val p = at(ch.position)
                                 if (erasing) wipe(p)
+                                else if (lassoing) { if (grab) s.shift = p - grabFrom else s.lasso.add(p) }
                                 else if (!snapped && (p - s.live.last()).getDistance() * view.sc > 1.5f) {
                                     if ((p - s.live.last()).getDistance() * view.sc > 3f) movedAt = System.currentTimeMillis()
                                     s.live.add(p); s.liveK.add(kOf(ch))
@@ -530,6 +589,7 @@ fun DrawSurface(
                     }
                     if (!multi) {
                         if (erasing) { if (s.lines !== before) { s.undos.add(before); s.redos.clear() } }
+                        else if (lassoing) s.endLasso(grab)
                         else if (s.live.isNotEmpty()) {
                             // the line begins and ends a little finer, as a pen's does
                             val ks = if (varying && s.live.size >= 3 && s.liveK.size == s.live.size) s.liveK.toFloatArray().also { a ->
@@ -554,8 +614,22 @@ fun DrawSurface(
             else Rect(-view.off.x / view.sc, -view.off.y / view.sc, (size.width - view.off.x) / view.sc, (size.height - view.off.y) / view.sc)
             clipRect(seen.left, seen.top, seen.right, seen.bottom) {
                 drawPattern(st.pattern, seen, autoInk(paper).copy(alpha = .16f))
-                for (p in st.lines) drawPen(p)
-                if (st.live.isNotEmpty() && st.tool != Tool.Erase) {
+                for ((i, p) in st.lines.withIndex()) {
+                    if (i in st.sel && st.shift != Offset.Zero) translate(st.shift.x, st.shift.y) { drawPen(p) } else drawPen(p)
+                }
+                st.selRect()?.let { r ->
+                    val e = 4f / view.sc
+                    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f / view.sc, 7f / view.sc))
+                    drawRoundRect(cs.primary.copy(alpha = .12f), Offset(r.left - e, r.top - e), Size(r.width + 2 * e, r.height + 2 * e), androidx.compose.ui.geometry.CornerRadius(10f / view.sc))
+                    drawRoundRect(cs.primary, Offset(r.left - e, r.top - e), Size(r.width + 2 * e, r.height + 2 * e), androidx.compose.ui.geometry.CornerRadius(10f / view.sc), style = Stroke(2f / view.sc, pathEffect = dash))
+                }
+                if (st.lasso.size > 1) {
+                    val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f / view.sc, 7f / view.sc))
+                    val path = androidx.compose.ui.graphics.Path().apply { moveTo(st.lasso[0].x, st.lasso[0].y); for (i in 1 until st.lasso.size) lineTo(st.lasso[i].x, st.lasso[i].y); close() }
+                    drawPath(path, cs.primary.copy(alpha = .1f))
+                    drawPath(path, cs.primary, style = Stroke(2f / view.sc, pathEffect = dash, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                }
+                if (st.live.isNotEmpty() && st.tool != Tool.Erase && st.tool != Tool.Lasso) {
                     val c = st.colorOn(paper)
                     val k = if (st.tool == Tool.Pen && st.pressure && st.liveK.size == st.live.size && st.live.size >= 3) st.liveK.toFloatArray() else null
                     drawPen(Pen(st.live.toList(), c, st.widthNow(), k, st.tipNow()))
@@ -665,9 +739,17 @@ val HighlighterIcon: ImageVector by lazy {
     ).build()
 }
 
+/** A loop with a tail: pick strokes by circling them. */
+val LassoIcon: ImageVector by lazy {
+    ImageVector.Builder("Lasso", 24.dp, 24.dp, 24f, 24f).addPath(
+        addPathNodes("M12,4C7,4 3,6.4 3,9.6C3,12.8 7,15.2 12,15.2C17,15.2 21,12.8 21,9.6C21,6.4 17,4 12,4Z M9.5,15C9.5,17.6 8.6,19 6.5,20.2"),
+        stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+    ).build()
+}
+
 private val TOOLS = listOf(
     Triple(Tool.Pen, Icons.Rounded.Draw, "Pen"), Triple(Tool.Marker, Icons.Rounded.Gesture, "Marker"),
-    Triple(Tool.Highlighter, HighlighterIcon, "Highlighter"), Triple(Tool.Erase, EraserIcon, "Eraser"),
+    Triple(Tool.Highlighter, HighlighterIcon, "Highlighter"), Triple(Tool.Erase, EraserIcon, "Eraser"), Triple(Tool.Lasso, LassoIcon, "Select"),
 )
 
 /** The ink swatches: the chosen one is drawn larger, as in a paint box. */
@@ -821,6 +903,10 @@ private fun DrawEditor(repo: Repo, noteId: String, job: DrawJob, pal: NotePalett
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalIconButton(ask) { Icon(Icons.Rounded.Close, "Close") }
             Text(if (job.replaceId != null) "Edit drawing" else "Drawing", style = MaterialTheme.typography.titleMedium, color = pal.fg, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            if (st.sel.isNotEmpty()) {
+                FilledTonalIconButton({ st.copySel() }) { Icon(Icons.Rounded.ContentCopy, "Duplicate selection") }
+                FilledTonalIconButton({ st.dropSel() }) { Icon(Icons.Rounded.Delete, "Delete selection") }
+            }
             FilledTonalIconButton({ st.undo() }, enabled = st.undos.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
             FilledTonalIconButton({ st.redo() }, enabled = st.redos.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
             Box {
