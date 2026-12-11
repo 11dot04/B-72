@@ -102,7 +102,7 @@ object Glyphs {
 fun GlyphMark(glyph: String, size: Dp, color: Color, modifier: Modifier = Modifier, weight: Int = 300) {
     val ctx = LocalContext.current
     val fam = remember { EmojiFont.family(ctx, weight) } ?: return
-    Text(glyph, modifier, color = color, fontFamily = fam, fontSize = size.value.sp, lineHeight = size.value.sp)
+    Text(glyph, modifier, color = color, fontFamily = fam, fontSize = size.value.sp, lineHeight = size.value.sp, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
 }
 
 /** A sheet of dotted paper behind whatever is drawn on it. */

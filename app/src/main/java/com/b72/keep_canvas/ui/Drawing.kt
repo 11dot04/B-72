@@ -495,8 +495,17 @@ fun DrawSurface(
                         if (erasing) wipe(first) else { s.live.clear(); s.liveK.clear(); s.live.add(first); s.liveK.add(ease) }
                     }
                     down.consume()
-                    do {
-                        val ev = awaitPointerEvent()
+                    // a stroke held still at its end turns into a clean line, polygon or ellipse
+                    var snapped = false
+                    var movedAt = System.currentTimeMillis()
+                    while (true) {
+                        val canSnap = !erasing && !multi && !snapped && s.live.size >= 8
+                        val ev = if (canSnap) kotlinx.coroutines.withTimeoutOrNull(120) { awaitPointerEvent() } else awaitPointerEvent()
+                        if (canSnap && System.currentTimeMillis() - movedAt > 550) {
+                            Shapes.snap(s.live.toList())?.let { s.live.clear(); s.live.addAll(it); s.liveK.clear() }
+                            snapped = true
+                        }
+                        if (ev == null) continue
                         val pressed = ev.changes.count { it.pressed }
                         // a hand resting beside a pen is not a second finger
                         val twoFingers = pressed >= 2 && down.type != PointerType.Stylus
@@ -509,11 +518,16 @@ fun DrawSurface(
                             val ch = ev.changes.firstOrNull { it.id == down.id }
                             if (ch != null && ch.pressed) {
                                 val p = at(ch.position)
-                                if (erasing) wipe(p) else if ((p - s.live.last()).getDistance() * view.sc > 1.5f) { s.live.add(p); s.liveK.add(kOf(ch)) }
+                                if (erasing) wipe(p)
+                                else if (!snapped && (p - s.live.last()).getDistance() * view.sc > 1.5f) {
+                                    if ((p - s.live.last()).getDistance() * view.sc > 3f) movedAt = System.currentTimeMillis()
+                                    s.live.add(p); s.liveK.add(kOf(ch))
+                                }
                                 ch.consume()
                             }
                         }
-                    } while (ev.changes.any { it.pressed })
+                        if (!ev.changes.any { it.pressed }) break
+                    }
                     if (!multi) {
                         if (erasing) { if (s.lines !== before) { s.undos.add(before); s.redos.clear() } }
                         else if (s.live.isNotEmpty()) {

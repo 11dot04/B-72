@@ -453,9 +453,10 @@ fun NotePage(
             if (words >= 20 || note.tags.isNotEmpty()) item(key = "count") {
                 ChosenTags(note.tags, if (words >= 20) "$words words · ${max(1, words / 200)} min read" else null, pal, onRemoveTag, onTag, Modifier.padding(top = 10.dp))
             }
-            // what the note is about, drawn at its end in the note's accent, at the right and a little off the page, like an illustration in a book
+            if (related.isNotEmpty()) item { RelatedMosaic(note.id, related, pal, onOpenNote, Modifier.padding(top = 28.dp)) }
+            // what the note is about, drawn last in the note's accent, at the right and a little off the page, like an illustration at the end of a chapter
             if (mark != null) item(key = "mark") {
-                Box(Modifier.fillMaxWidth().height(132.dp)) {
+                Box(Modifier.fillMaxWidth().padding(top = 24.dp).height(150.dp)) {
                     GlyphMark(
                         mark, 128.dp, pal.primary.copy(alpha = .34f),
                         Modifier.align(Alignment.BottomEnd).offset(x = 22.dp, y = 6.dp).graphicsLayer { rotationZ = ((note.id.hashCode() and 0xff) % 25 - 12).toFloat() },
@@ -463,7 +464,6 @@ fun NotePage(
                     )
                 }
             }
-            if (related.isNotEmpty()) item { RelatedMosaic(note.id, related, pal, onOpenNote, Modifier.padding(top = 28.dp)) }
             }
         }
         }

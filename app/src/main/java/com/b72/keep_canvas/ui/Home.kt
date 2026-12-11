@@ -268,7 +268,9 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
     ticks.tick()
     live = ids.toMutableList().also { it.add(to, it.removeAt(from)) }
   }
+  var heldUntil by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
   fun endDrag() {
+    heldUntil = System.nanoTime() + 400_000_000L
     val ids = live
     if (reordered && ids != null) { val set = ids.toSet(); repo.setOrder(ids + repo.loaded?.library?.order.orEmpty().filter { it !in set }) }
     dragId = null; dragDelta = androidx.compose.ui.geometry.Offset.Zero; live = null; reordered = false
@@ -458,7 +460,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
                                 )
                             },
                     ) {
-                        val go: () -> Unit = { if (selecting) { picked = if (isPicked) picked - n.id else picked + n.id } else { Opening.press(n.id); onOpen(n.id) } }
+                        val go: () -> Unit = { if (dragId != null || System.nanoTime() < heldUntil) Unit else if (selecting) { picked = if (isPicked) picked - n.id else picked + n.id } else { Opening.press(n.id); onOpen(n.id) } }
                         if (cols == 1) FeatureTile(n, shared, grow = !searching, onClick = go) else Tile(n, shared, grow = !searching, onClick = go)
                         if (isPicked) {
                             val cs = MaterialTheme.colorScheme

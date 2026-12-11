@@ -383,7 +383,7 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
         if (facts.isNotEmpty()) add(Triple(Icons.Rounded.Notes, "Inside", facts.joinToString(" · ") to ""))
     }
     DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 3)) {
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, if (onArchive != null) 4 else 3)) {
             MenuLabel("About this note")
             HorizontalDivider(Modifier.padding(MenuDefaults.HorizontalDividerPadding))
             Column(Modifier.widthIn(min = 280.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -403,7 +403,7 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
             }
         }
         Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 3)) {
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, if (onArchive != null) 4 else 3)) {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val csv = androidx.compose.runtime.remember(note.blocks) { com.b72.keep_canvas.data.ledgerCsv(note.blocks.joinToString("\n") { it.tripText() }) }
             val acts = buildList {
@@ -423,8 +423,7 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
                 }))
                 if (onRead != null) add(Triple(Icons.Rounded.AutoAwesome, "Summarise and tag this note", { onDismiss(); onRead(); android.widget.Toast.makeText(ctx, "Reading the note…", android.widget.Toast.LENGTH_SHORT).show() }))
                 if (onParts != null) add(Triple(Icons.Rounded.Layers, "Remove parts of this note", { onDismiss(); onParts() }))
-                if (onArchive != null) add(Triple(Icons.Rounded.Inventory2, "Archive", { onDismiss(); onArchive() }))
-                for (pr in moveTo) add(Triple(Icons.Rounded.Inventory2, "Move to ${pr.name}", { onDismiss(); onMove(pr.id) }))
+                                for (pr in moveTo) add(Triple(Icons.Rounded.Inventory2, "Move to ${pr.name}", { onDismiss(); onMove(pr.id) }))
                 for (t in note.tags) add(Triple(Icons.Rounded.Dashboard, "Open the $t canvas", { onDismiss(); onTag(t) }))
             }
             acts.forEach { (icon, label, go) ->
@@ -432,7 +431,14 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
             }
         }
         Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, 3), containerColor = cs.errorContainer) {
+        val groups = if (onArchive != null) 4 else 3
+        if (onArchive != null) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, groups)) {
+                DropdownMenuItem(text = { Text("Archive") }, onClick = { onDismiss(); onArchive() }, leadingIcon = { Icon(Icons.Rounded.Inventory2, null) })
+            }
+            Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+        }
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(groups - 1, groups), containerColor = cs.errorContainer) {
             DropdownMenuItem(
                 text = { Text("Delete note", color = cs.onErrorContainer) },
                 onClick = { onDismiss(); onDelete() },

@@ -27,6 +27,38 @@ object Shapes {
         return if (dm > eps) simplify(p.subList(0, idx + 1), eps).dropLast(1) + simplify(p.subList(idx, p.size), eps) else listOf(a, b)
     }
 
+    /**
+     * What a pen stroke held still at its end turns into, as the points of a clean line, polygon or ellipse, or null when it
+     * is none of those. Page units are fine here: every limit is relative to the stroke's own size.
+     */
+    fun snap(pts: List<Offset>): List<Offset>? {
+        if (pts.size < 8) return null
+        val minX = pts.minOf { it.x }; val maxX = pts.maxOf { it.x }
+        val minY = pts.minOf { it.y }; val maxY = pts.maxOf { it.y }
+        val bw = maxX - minX; val bh = maxY - minY
+        val diag = hypot(bw, bh)
+        if (diag < 1e-3f) return null
+        val pathLen = pts.zipWithNext { a, b -> dist(a, b) }.sum()
+        val first = pts.first(); val last = pts.last()
+        val closed = dist(first, last) < diag * .3f && pathLen > diag * 1.6f
+        if (!closed) {
+            val chord = dist(first, last)
+            if (chord > diag * .5f) {
+                val dev = pts.maxOf { abs((last.x - first.x) * (first.y - it.y) - (first.x - it.x) * (last.y - first.y)) / chord }
+                if (dev < chord * .09f) return listOf(first, last)
+            }
+            val poly = simplify(pts, diag * .07f)
+            return if (poly.size in 3..5) poly else null
+        }
+        val poly = simplify(pts + pts.first(), diag * .09f)
+        val corners = poly.size - 1
+        if (corners == 3 || corners == 4) return poly
+        var rx = bw / 2; var ry = bh / 2
+        if (abs(rx - ry) < max(rx, ry) * .18f) { val r = (rx + ry) / 2; rx = r; ry = r }
+        val cx = (minX + maxX) / 2; val cy = (minY + maxY) / 2
+        return List(49) { i -> val a = i * 2 * Math.PI.toFloat() / 48; Offset(cx + rx * kotlin.math.cos(a), cy + ry * kotlin.math.sin(a)) }
+    }
+
     fun recognise(pts: List<Offset>, id: String, color: Int): Stuck? {
         if (pts.size < 6) return null
         val minX = pts.minOf { it.x }; val maxX = pts.maxOf { it.x }
