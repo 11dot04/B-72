@@ -558,7 +558,7 @@ fun DrawSurface(
                     var movedAt = System.currentTimeMillis()
                     while (true) {
                         val canSnap = !erasing && !multi && !snapped && s.live.size >= 8
-                        val ev = if (canSnap) kotlinx.coroutines.withTimeoutOrNull(120) { awaitPointerEvent() } else awaitPointerEvent()
+                        val ev = if (canSnap) withTimeoutOrNull(120) { awaitPointerEvent() } else awaitPointerEvent()
                         if (canSnap && System.currentTimeMillis() - movedAt > 550) {
                             Shapes.snap(s.live.toList())?.let { s.live.clear(); s.live.addAll(it); s.liveK.clear() }
                             snapped = true

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.b72.keep_canvas.data.Block
 import com.b72.keep_canvas.data.Kind
+import com.b72.keep_canvas.data.field
 
 /** A web address a song, book or film can be looked up at; a phone app that claims it opens instead of the browser. */
 private class Site(val name: String, val url: String)
