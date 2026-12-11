@@ -247,6 +247,8 @@ fun NotePage(
     // and the page's own colours only inside. The container transform grows a tile into this card, not into the whole screen.
     val frame = MaterialTheme.colorScheme.surface
     val frameA by shared.av.transition.animateFloat(transitionSpec = { tween(260) }, label = "frame") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+    val journalFace = if (UiPrefs.journalFont.value == 1 && repo != null && com.b72.keep_canvas.data.Kits.forProfile(repo.profileId)?.id == "journal") journalFamily(atCtx) else null
+    androidx.compose.runtime.CompositionLocalProvider(LocalJournalFont provides journalFace) {
     Box(Modifier.fillMaxSize()) {
     Box(Modifier.matchParentSize().graphicsLayer { alpha = frameA }.background(frame))
     Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
@@ -622,6 +624,7 @@ fun NotePage(
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondaryContainer).clickable { onTag(t) }.padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
+    }
     }
     }
     }

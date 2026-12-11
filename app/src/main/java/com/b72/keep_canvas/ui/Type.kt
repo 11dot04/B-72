@@ -17,6 +17,25 @@ import com.b72.keep_canvas.R
 
 private val families = HashMap<String, FontFamily>()
 
+/** The journal profile's text face: Shantell Sans, when the build fetched it. Null makes the page keep the app's usual body font. */
+val LocalJournalFont = androidx.compose.runtime.compositionLocalOf<FontFamily?> { null }
+private var shantell: FontFamily? = null
+private var shantellChecked = false
+fun journalFamily(ctx: android.content.Context): FontFamily? {
+    if (!shantellChecked) {
+        shantellChecked = true
+        val id = ctx.resources.getIdentifier("shantellsans", "font", ctx.packageName)
+        shantell = if (id == 0) null else runCatching {
+            FontFamily(
+                Font(id, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+                Font(id, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+                Font(id, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
+            )
+        }.getOrNull()
+    }
+    return shantell
+}
+
 /**
  * Google Sans Flex is one variable file; each call picks a point on its axes and is cached,
  * because building a typeface per frame is what made the old animation stutter.

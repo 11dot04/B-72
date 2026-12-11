@@ -65,6 +65,8 @@ object UiPrefs {
     val faceSerif = IntPref("faceSerif", 0)
     /** 1: photos on a note page are tinted in the page's colour (duotone); 0: shown as taken. */
     val duotone = IntPref("duotone", 1)
+    /** 1: the journal profile sets its text in a handwriting-like face (when the app has it); 0: the usual body font. */
+    val journalFont = IntPref("journalFont", 1)
     /** Debug builds only: the insights strip. */
     val insights = IntPref("insights", 0)
     /** 1 once the first-look tips on Home have been dismissed. */
@@ -91,7 +93,7 @@ object UiPrefs {
         if (sp != null) return
         val p = ctx.applicationContext.getSharedPreferences("b72_ui", Context.MODE_PRIVATE)
         sp = p
-        listOf(tab, shelf, cube, hub, cols, sort, boardGrid, artifactTab, shotTab, titleMorph, saveShots, faceSans, faceRf, faceSerif, duotone, insights, tipsSeen, themeMode, dynamic, tickedSink).forEach { it.load(p) }
+        listOf(tab, shelf, cube, hub, cols, sort, boardGrid, artifactTab, shotTab, titleMorph, saveShots, faceSans, faceRf, faceSerif, duotone, journalFont, insights, tipsSeen, themeMode, dynamic, tickedSink).forEach { it.load(p) }
         Insights.shown = insights.value == 1
         recents = p.getString("recents", "").orEmpty().split('\u001f').filter { it.isNotBlank() }
     }

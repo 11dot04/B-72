@@ -900,6 +900,8 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
             ))
             var duo by UiPrefs.duotone
             Choice("Photos on a note page", listOf("As taken" to Icons.Rounded.Image, "Duotone" to Icons.Rounded.Contrast), duo) { duo = it }
+            var jfont by UiPrefs.journalFont
+            Choice("Text in a journal", listOf("Usual font" to Icons.Rounded.Notes, "Handwritten" to Icons.Rounded.Draw), jfont) { jfont = it }
             Group("Privacy", listOf(
                 *(if (com.b72.keep_canvas.BuildConfig.DEBUG) arrayOf(Entry("Developer insights", Icons.Rounded.Notes, Insights.shown, keepOpen = true) { Insights.shown = !Insights.shown; UiPrefs.setInsights(Insights.shown) }) else emptyArray<Entry>()),
                 Entry("Lock the app", Icons.Rounded.Lock, lockOn, keepOpen = true) {
