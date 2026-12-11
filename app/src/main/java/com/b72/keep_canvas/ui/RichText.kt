@@ -126,7 +126,7 @@ fun styleOf(code: String, base: Float = 18f): SpanStyle? = when (code) {
     "hl" -> SpanStyle(background = Color(0x66FFC928))
     "h1" -> SpanStyle(fontSize = (base * 1.45f).sp, fontWeight = FontWeight.Bold)
     "h2" -> SpanStyle(fontSize = (base * 1.2f).sp, fontWeight = FontWeight.SemiBold)
-    "cur" -> SpanStyle(fontFamily = Script, fontSize = (base * 1.45f).sp)
+    "cur" -> Hand.family.let { h -> if (h != null) SpanStyle(fontFamily = h, fontSize = (base * 1.04f).sp) else SpanStyle(fontFamily = Script, fontSize = (base * 1.45f).sp) }
     "sup" -> SpanStyle(baselineShift = BaselineShift.Superscript, fontSize = (base * .72f).sp)
     "sub" -> SpanStyle(baselineShift = BaselineShift.Subscript, fontSize = (base * .72f).sp)
     "cd" -> SpanStyle(fontFamily = CodeFace.family, fontSize = (base * .88f).sp)   // its pill is drawn behind the text by the note body, one per line it wraps onto
@@ -499,13 +499,15 @@ fun richTransformation(spans: List<Span>, base: Float) = VisualTransformation { 
 @Composable
 fun FormatBar(st: RichState, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val ctxHand = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { journalFamily(ctxHand) }
     @Composable fun btn(icon: ImageVector?, label: String, on: Boolean, script: Boolean = false, f: () -> Unit) {
         Box(
             Modifier.size(42.dp).clip(CircleShape).background(if (on) cs.onTertiary else Color.Transparent).clickable(onClickLabel = label, onClick = f),
             contentAlignment = Alignment.Center,
         ) {
             if (icon != null) Icon(icon, label, tint = if (on) cs.tertiary else cs.onTertiary)
-            else Text(label, color = if (on) cs.tertiary else cs.onTertiary, style = if (script) androidx.compose.ui.text.TextStyle(fontFamily = Script, fontSize = 26.sp) else MaterialTheme.typography.titleMedium)
+            else Text(label, color = if (on) cs.tertiary else cs.onTertiary, style = if (script) androidx.compose.ui.text.TextStyle(fontFamily = Hand.family ?: Script, fontSize = if (Hand.family != null) 20.sp else 26.sp) else MaterialTheme.typography.titleMedium)
         }
     }
     @Composable fun gap() { Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(22.dp).background(cs.onTertiary.copy(alpha = .28f))) }

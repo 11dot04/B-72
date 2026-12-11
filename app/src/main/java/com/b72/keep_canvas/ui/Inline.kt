@@ -156,6 +156,8 @@ fun InlineBody(
     }
     LaunchedEffect(Unit) { if (focus) runCatching { fr.requestFocus() } }
     LaunchedEffect(editing) { if (editing && links && !focused) runCatching { fr.requestFocus() } }
+    val ctxHand = androidx.compose.ui.platform.LocalContext.current
+    remember { journalFamily(ctxHand) }
     val base = (if (compact) androidx.compose.ui.text.TextStyle(fontFamily = if (serif) Serif else LocalJournalFont.current ?: MaterialTheme.typography.bodyLarge.fontFamily, fontSize = 15.sp, lineHeight = 22.sp) else if (serif) androidx.compose.ui.text.TextStyle(fontFamily = Serif, fontSize = 19.sp, lineHeight = 29.sp) else MaterialTheme.typography.bodyLarge.copy(fontFamily = LocalJournalFont.current ?: MaterialTheme.typography.bodyLarge.fontFamily, fontSize = 18.sp, lineHeight = 26.sp)).copy(color = pal.fg)
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
     var lay by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }

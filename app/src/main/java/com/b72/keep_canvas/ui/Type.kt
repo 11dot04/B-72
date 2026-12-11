@@ -21,17 +21,19 @@ private val families = HashMap<String, FontFamily>()
 val LocalJournalFont = androidx.compose.runtime.compositionLocalOf<FontFamily?> { null }
 private var shantell: FontFamily? = null
 private var shantellChecked = false
+
+/** Shantell Sans as the "handwriting" face of the text toolbar (null when the build did not have it). */
+object Hand { var family: FontFamily? = null }
 fun journalFamily(ctx: android.content.Context): FontFamily? {
     if (!shantellChecked) {
         shantellChecked = true
         val id = ctx.resources.getIdentifier("shantellsans", "font", ctx.packageName)
         shantell = if (id == 0) null else runCatching {
-            FontFamily(
-                Font(id, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-                Font(id, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-                Font(id, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-            )
+            // the font's own axes give it a hand's unevenness: a little bounce in the baseline, a loosened, informal letterform. Both stay well inside what reads cleanly.
+            fun f(w: FontWeight, wt: Int) = Font(id, w, variationSettings = FontVariation.Settings(FontVariation.weight(wt), FontVariation.Setting("BNCE", 25f), FontVariation.Setting("INFM", 55f), FontVariation.Setting("SPAC", 0f)))
+            FontFamily(f(FontWeight.Normal, 400), f(FontWeight.Medium, 500), f(FontWeight.Bold, 700))
         }.getOrNull()
+        Hand.family = shantell
     }
     return shantell
 }
