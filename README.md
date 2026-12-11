@@ -3,7 +3,10 @@
 **One app for notes, bookmarks, drawings and collections, kept privately on your Android phone.**
 
 <p align="center">
+  <img src="docs/screenshots/editor.jpg" width="23%" alt="Editor">
   <img src="docs/screenshots/canvas.jpg" width="23%" alt="Canvas">
+  <img src="docs/screenshots/library.jpg" width="23%" alt="Library">
+  <img src="docs/screenshots/artifacts.jpg" width="23%" alt="Artifacts">
 </p>
 
 B-72 keeps things in the shape they arrived in. A thought is a note. A recipe is a card with its photo. A film, a book or a song is a card with its cover and details. A link is a bookmark that shows what it points to. A sketch stays editable. A photo of an object becomes a sticker you can place on a board. There is no account to create, and nothing leaves the phone unless you choose to send it.
