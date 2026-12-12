@@ -129,13 +129,13 @@ private fun markOf(k: String): Mark? = if (k.startsWith("m:")) runCatching { Mar
 
 /** The layer above the cards. [cw] is the canvas width in px; [topInset] the room under the status bar. */
 @Composable
-fun PlacedLayer(st: PlacedState, cw: Float, topInset: Float, ring: Color, ink: Color, origin: () -> androidx.compose.ui.geometry.Offset, onEditText: (String) -> Unit) {
+fun PlacedLayer(st: PlacedState, cw: Float, topInset: Float, ring: Color, ink: Color, origin: () -> androidx.compose.ui.geometry.Offset, backdrop: (Float, Float, Float, Float) -> Float? = { _, _, _, _ -> null }, onEditText: (String) -> Unit) {
     LaunchedEffect(Unit) { st.autosave() }
-    for (it in st.items) androidx.compose.runtime.key(it.id) { PlacedItem(it, st, cw, topInset, ring, ink, origin, onEditText) }
+    for (it in st.items) androidx.compose.runtime.key(it.id) { PlacedItem(it, st, cw, topInset, ring, ink, origin, backdrop, onEditText) }
 }
 
 @Composable
-private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ring: Color, ink: Color, origin: () -> androidx.compose.ui.geometry.Offset, onEditText: (String) -> Unit) {
+private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ring: Color, ink: Color, origin: () -> androidx.compose.ui.geometry.Offset, backdrop: (Float, Float, Float, Float) -> Float?, onEditText: (String) -> Unit) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val mark = markOf(s.k)
     val stamp = stampOf(s.k)
@@ -144,6 +144,8 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
     val isText = s.k.startsWith("t:")
     val pal = LocalMarkColors.current
     val aspect = if (s.h > 0f && s.w > 0f) s.h / s.w else mark?.aspect ?: stamp?.aspect ?: 1f
+    // what the sticker sits on right now: a photo under it is dark or light, else the page is. The colour follows, so it stays readable as it is moved about.
+    val onPage = backdrop(s.x, s.y, s.w, s.w * (if (isText) .3f else aspect))?.let { if (it > .5f) Color.Black else Color.White } ?: ink
     val wPx = s.w * cw
     val on = st.selected == s.id
     val latest by androidx.compose.runtime.rememberUpdatedState(s)
@@ -165,12 +167,12 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
     ) {
         val (look, body) = if (isText) lookOf(s.k.substring(2)) else 0 to ""
         val modak = if (look > 0) resFamily(androidx.compose.ui.platform.LocalContext.current, "modak") else null
-        if (isText && modak != null) ModakText(body, look, if (s.c == 3) ink else pal[s.c.mod(pal.size)], wPx, modak)
+        if (isText && modak != null) ModakText(body, look, if (s.c == 3) ink else readableOn(onPage, pal[s.c.mod(pal.size)]), wPx, modak)
         else if (isText) androidx.compose.foundation.text.BasicText(
             body,
             style = androidx.compose.ui.text.TextStyle(
                 fontFamily = Serif, fontSize = with(density) { (wPx / 8.5f).toSp() }, lineHeight = with(density) { (wPx / 6.2f).toSp() },
-                color = if (s.c == 3) ink else pal[s.c.mod(pal.size)],
+                color = if (s.c == 3) onPage else readableOn(onPage, pal[s.c.mod(pal.size)]),
             ),
         )
         else if (s.k.startsWith("f:")) {
@@ -183,8 +185,8 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
                 )
             }
         }
-        else if (glyphKey != null) GlyphStampView(glyphKey.first, glyphKey.second, s.c, Modifier.fillMaxWidth())
-        else if (ding != null) DingView(ding.first, ding.second, s.c, Modifier.fillMaxWidth())
+        else if (glyphKey != null) GlyphStampView(glyphKey.first, glyphKey.second, s.c, Modifier.fillMaxWidth(), onPage)
+        else if (ding != null) DingView(ding.first, ding.second, s.c, Modifier.fillMaxWidth(), onPage)
         else if (stamp != null) StampView(stamp, s.c, s.id.hashCode(), Modifier.fillMaxWidth())
         else if (mark != null) Canvas(Modifier.fillMaxWidth().aspectRatio(1f / aspect)) { drawMark(mark, 0f, 0f, size.width, pal[s.c.mod(pal.size)], s.id.hashCode(), if (s.h > 0f) size.height else -1f) }
         else {

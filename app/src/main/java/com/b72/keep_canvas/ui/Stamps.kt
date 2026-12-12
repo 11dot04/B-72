@@ -260,9 +260,9 @@ fun dingOf(k: String): Pair<Int, Int>? {
 
 /** A glyph as it is, large, in the pen colour: no badge, no burst behind it. [shape] is kept in the key for old canvases and ignored. */
 @Composable
-fun DingView(cp: Int, shape: Int, c: Int, modifier: Modifier = Modifier) {
+fun DingView(cp: Int, shape: Int, c: Int, modifier: Modifier = Modifier, onPage: Color = Color.Unspecified) {
     val pal = LocalMarkColors.current
-    val a = pal[c.mod(pal.size)]
+    val a = pal[c.mod(pal.size)].let { if (onPage == Color.Unspecified) it else readableOn(onPage, it) }
     BoxWithConstraints(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
         val unit = with(LocalDensity.current) { maxWidth.toSp() }
         BasicText(

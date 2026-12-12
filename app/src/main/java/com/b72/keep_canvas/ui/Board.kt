@@ -329,6 +329,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
 
         // the ground is one flat tone, so a card's ring (the same tone) always reads as a clean gap
         val groundAt: (Offset) -> Color = { t.bg }
+        val lumCache = remember { HashMap<String, Float>() }
         val ordered = liftTick.let { cards }.sortedWith(compareBy<Card> { com.b72.keep_canvas.ui.board.zKey(it) })
         val origin = { Offset(pan.x, pan.y) }
         // one card per note carries the container: the one last tapped, else the note's first
@@ -386,7 +387,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                 if (dragId == null) translate(pan.x, pan.y) { arrows(com.b72.keep_canvas.ui.board.arrowsFor(cards), s.cw, topInset, t.primary) }
             }
             // marks, text and stickers the person put here themselves, above everything
-            PlacedLayer(placed, s.cw, topInset, t.primary, t.onBg, origin) { id -> textEdit = id to (placed.items.firstOrNull { it.id == id }?.k?.removePrefix("t:") ?: "") }
+            PlacedLayer(placed, s.cw, topInset, t.primary, t.onBg, origin, backdrop = { x, y, w, h -> lightnessUnder(ordered, lumCache, x + w / 2f, y + h / 2f) }) { id -> textEdit = id to (placed.items.firstOrNull { it.id == id }?.k?.removePrefix("t:") ?: "") }
         }
         if (cards.isEmpty() && loaded != null) Text(
             "Nothing on this canvas yet", style = flexStyle(22.sp, wght = 600, rond = 40f), color = t.onBg.copy(alpha = .6f),
@@ -418,8 +419,9 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
             onStamp = { key, _ ->
                 trayMode = 0
                 val c = placed.nextColour()
-                val w = .22f
-                placed.add(com.b72.keep_canvas.data.Stuck("p${System.nanoTime()}", key, centreX((-pan.x).roundToInt(), swPx, s.cw, w), centreY((-pan.y).roundToInt(), shPx, s.cw, topInset, w), w, ((placed.items.size % 5) - 2) * 4f, c, w))
+                val isT = key.startsWith("t:")
+                val w = if (isT) .42f else .22f
+                placed.add(com.b72.keep_canvas.data.Stuck("p${System.nanoTime()}", key, centreX((-pan.x).roundToInt(), swPx, s.cw, w), centreY((-pan.y).roundToInt(), shPx, s.cw, topInset, w), w, ((placed.items.size % 5) - 2) * 4f, c, if (isT) 0f else w))
             },
             onSticker = { p ->
                 trayMode = 0
@@ -644,5 +646,24 @@ private fun Modifier.panning(pan: Pan): Modifier = pointerInput(Unit) {
         }
         val v = tracker.calculateVelocity()
         pan.fling(v.x, v.y)
+    }
+}
+
+/**
+ * How light the card under a point is (0 dark, 1 light), for stickers to read against it: a photo's average, else a pastel card's usual lightness;
+ * null when no card is there, which leaves the page's own tone. [ordered] runs bottom to top; [cache] keeps each photo's sampled value.
+ */
+private fun lightnessUnder(ordered: List<com.b72.keep_canvas.ui.board.Card>, cache: HashMap<String, Float>, x: Float, y: Float): Float? {
+    val top = ordered.lastOrNull { val r = it.rect; x >= r.left && x <= r.right && y >= r.top && y <= r.bottom } ?: return null
+    val p = top.b.path ?: return .85f
+    return cache.getOrPut(p) {
+        runCatching {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(p, o)
+            val sample = maxOf(1, maxOf(o.outWidth, o.outHeight) / 96)
+            val bmp = android.graphics.BitmapFactory.decodeFile(p, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching .5f
+            val one = android.graphics.Bitmap.createScaledBitmap(bmp, 1, 1, true).getPixel(0, 0)
+            androidx.core.graphics.ColorUtils.calculateLuminance(one).toFloat().let { Math.sqrt(it.toDouble()).toFloat() }
+        }.getOrDefault(.5f)
     }
 }

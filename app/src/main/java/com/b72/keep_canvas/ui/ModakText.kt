@@ -25,6 +25,17 @@ fun lookOf(raw: String): Pair<Int, String> =
     if (raw.length >= 2 && raw[0] == LOOK_MARK && raw[1] in '1'..'6') (raw[1] - '0') to raw.substring(2) else 0 to raw
 fun withLook(look: Int, text: String) = if (look in 1..6) "$LOOK_MARK$look$text" else text
 
+/** A text colour kept readable on the page it sits on: when it is too near the page in lightness it is pushed away from it. [onPage] is the page's own text colour, light on a dark page. */
+fun readableOn(onPage: Color, c: Color): Color {
+    val darkPage = onPage.luminance() > .5f
+    val l = c.luminance()
+    return when {
+        darkPage && l < .38f -> androidx.compose.ui.graphics.lerp(c, Color.White, .6f)
+        !darkPage && l > .45f -> androidx.compose.ui.graphics.lerp(c, Color.Black, .55f)
+        else -> c
+    }
+}
+
 /** Modak, a fat, inflated face, set six ways: filled, outlined, both, with a hard shadow, with a hairline edge, and as a die-cut sticker with a white border. */
 @Composable
 fun ModakText(text: String, look: Int, color: Color, wPx: Float, family: FontFamily) {
@@ -40,7 +51,8 @@ fun ModakText(text: String, look: Int, color: Color, wPx: Float, family: FontFam
             3 -> { t(contrast, stroke(wPx / 38f)); t(color) }
             4 -> { val o = (wPx / 55f).roundToInt(); t(contrast.copy(alpha = .55f), null, Modifier.offset { IntOffset(o, o) }); t(color) }
             5 -> { t(color); t(contrast, stroke(wPx / 170f)) }
-            else -> { t(Color.White, stroke(wPx / 16f)); t(color) }
+            // a die-cut sticker is a solid colour in a white edge, so a pale colour is deepened first or it would vanish into the edge
+            else -> { t(Color.White, stroke(wPx / 16f)); t(if (color.luminance() > .45f) androidx.compose.ui.graphics.lerp(color, Color.Black, .5f) else color) }
         }
     }
 }

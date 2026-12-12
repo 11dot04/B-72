@@ -179,14 +179,17 @@ fun ScribbleText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val cache = remember { HashMap<String, List<Ink>>() }
     val own = text.hashCode()
+    // a struck-off line is set in Redacted Script, a face whose letters are scribbled out, when the build has it; else the pen strokes below are drawn
+    val ctxR = androidx.compose.ui.platform.LocalContext.current
+    val redacted = remember { resFamily(ctxR, "redactedscript") }
     val pen = PENS[((seed % PENS.size) + PENS.size) % PENS.size]
     BasicText(
-        text, style = style.copy(color = if (done) color.copy(alpha = .6f) else color), maxLines = maxLines,
+        text, style = style.copy(color = if (done) color.copy(alpha = .6f) else color, fontFamily = if (done && redacted != null) redacted else style.fontFamily), maxLines = maxLines,
         overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
         modifier = modifier.drawWithContent {
             drawContent()
             val l = layout ?: return@drawWithContent
-            if (p <= 0f) return@drawWithContent
+            if (p <= 0f || redacted != null) return@drawWithContent
             val lines = l.lineCount
             for (i in 0 until lines) {
                 val lp = (p * lines - i).coerceIn(0f, 1f)
