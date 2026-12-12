@@ -53,6 +53,7 @@ jobs:
           d=app/src/main/res/font
           B=https://raw.githubusercontent.com/google/fonts/main/ofl
           curl -fsSL "$B/shantellsans/ShantellSans%5BBNCE%2CINFM%2CSPAC%2Cwght%5D.ttf" -o $d/shantellsans.ttf || { rm -f $d/shantellsans.ttf; echo "Shantell Sans not fetched; continuing"; }
+          curl -fsSL "$B/redactedscript/RedactedScript-Regular.ttf" -o $d/redactedscript.ttf || { rm -f $d/redactedscript.ttf; echo "Redacted Script not fetched; continuing"; }
           curl -fsSL "$B/modak/Modak-Regular.ttf" -o $d/modak.ttf || { rm -f $d/modak.ttf; echo "Modak not fetched; continuing"; }
           ls -l $d
 
