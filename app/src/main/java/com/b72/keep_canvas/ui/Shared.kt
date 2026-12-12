@@ -231,6 +231,21 @@ fun rememberHandOff(): (claim: () -> Unit, open: () -> Unit) -> Unit {
     }
 }
 
+/**
+ * For one card that shows whichever note is in focus (the library's panel under its shelf): the id its container key follows. It follows the focus only
+ * while nothing is flying, so swiping to the next item just after a page has closed cannot pull that page's container out from under it and
+ * send a ghost of the page flying back out of the panel.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun rememberCarrierId(id: String): String {
+    val c = LocalShared.current
+    val active = c != null && with(c.st) { isTransitionActive }
+    var held by remember { androidx.compose.runtime.mutableStateOf(id) }
+    androidx.compose.runtime.LaunchedEffect(active, id) { if (!active) held = id }
+    return held
+}
+
 /** Any container that is not a note: a canvas, say. Same transform, keyed by [key]. */
 @Composable
 fun Modifier.keyContainer(key: String, radius: Dp = 28.dp, reveal: Boolean = false): Modifier {

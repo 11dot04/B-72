@@ -145,7 +145,7 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
     val pal = LocalMarkColors.current
     val aspect = if (s.h > 0f && s.w > 0f) s.h / s.w else mark?.aspect ?: stamp?.aspect ?: 1f
     // what the sticker sits on right now: a photo under it is dark or light, else the page is. The colour follows, so it stays readable as it is moved about.
-    val onPage = backdrop(s.x, s.y, s.w, s.w * (if (isText) .3f else aspect))?.let { if (it > .5f) Color.Black else Color.White } ?: ink
+    val onPage = backdrop(s.x, s.y, s.w, s.w * (if (isText) .16f else aspect))?.let { if (it > .5f) Color.Black else Color.White } ?: ink
     val wPx = s.w * cw
     val on = st.selected == s.id
     val latest by androidx.compose.runtime.rememberUpdatedState(s)

@@ -90,6 +90,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -387,7 +388,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                 if (dragId == null) translate(pan.x, pan.y) { arrows(com.b72.keep_canvas.ui.board.arrowsFor(cards), s.cw, topInset, t.primary) }
             }
             // marks, text and stickers the person put here themselves, above everything
-            PlacedLayer(placed, s.cw, topInset, t.primary, t.onBg, origin, backdrop = { x, y, w, h -> lightnessUnder(ordered, lumCache, x + w / 2f, y + h / 2f) }) { id -> textEdit = id to (placed.items.firstOrNull { it.id == id }?.k?.removePrefix("t:") ?: "") }
+            PlacedLayer(placed, s.cw, topInset, t.primary, t.onBg, origin, backdrop = { x, y, w, h -> lightnessAcross(ordered, lumCache, x, y, w, h, Math.sqrt(t.bg.luminance().toDouble()).toFloat()) }) { id -> textEdit = id to (placed.items.firstOrNull { it.id == id }?.k?.removePrefix("t:") ?: "") }
         }
         if (cards.isEmpty() && loaded != null) Text(
             "Nothing on this canvas yet", style = flexStyle(22.sp, wght = 600, rond = 40f), color = t.onBg.copy(alpha = .6f),
@@ -653,6 +654,19 @@ private fun Modifier.panning(pan: Pan): Modifier = pointerInput(Unit) {
  * How light the card under a point is (0 dark, 1 light), for stickers to read against it: a photo's average, else a pastel card's usual lightness;
  * null when no card is there, which leaves the page's own tone. [ordered] runs bottom to top; [cache] keeps each photo's sampled value.
  */
+/**
+ * What a sticker sits on as a whole, not at one point: the lightness under a grid of points across its box (a photo's average, a pastel
+ * card's usual lightness, the page's own tone where nothing is), averaged. One edge of a photo grazing the box no longer flips the colour.
+ */
+private fun lightnessAcross(ordered: List<com.b72.keep_canvas.ui.board.Card>, cache: HashMap<String, Float>, x: Float, y: Float, w: Float, h: Float, page: Float): Float {
+    var sum = 0f; var n = 0
+    for (j in 0 until 3) for (i in 0 until 8) {
+        sum += lightnessUnder(ordered, cache, x + w * (.04f + .92f * i / 7f), y + h * (.2f + .6f * j / 2f)) ?: page
+        n++
+    }
+    return sum / n
+}
+
 private fun lightnessUnder(ordered: List<com.b72.keep_canvas.ui.board.Card>, cache: HashMap<String, Float>, x: Float, y: Float): Float? {
     val top = ordered.lastOrNull { val r = it.rect; x >= r.left && x <= r.right && y >= r.top && y <= r.bottom } ?: return null
     val p = top.b.path ?: return .85f

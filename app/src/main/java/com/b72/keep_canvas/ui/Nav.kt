@@ -242,6 +242,8 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
                         androidx.compose.ui.geometry.Rect(0f, maxHeight.value - 96f, cx, maxHeight.value), // under the floating bar
                     )
                 }
+                // the name that carries the canvas container follows the focus only while nothing is flying, so a swipe just after a canvas closes cannot pull its container away
+                val carrier = rememberCarrierId(cur.key)
                 // the photos of the tag in the middle, placed round its name and never over it; a tag with none leaves the page clear and no gap in the list
                 androidx.compose.animation.Crossfade(cur.key, Modifier.fillMaxSize(), animationSpec = androidx.compose.animation.core.tween(320), label = "scatter") { k ->
                     val g = groups.firstOrNull { it.key == k }
@@ -271,7 +273,7 @@ fun CanvasHub(loaded: Loaded?, onRename: (String, String) -> Unit = { _, _ -> },
                         val fade by androidx.compose.animation.core.animateFloatAsState(if (here) 1f else .3f, androidx.compose.animation.core.spring(1f, 400f), label = "fade")
                         Box(
                             Modifier.fillMaxWidth().height(m.h.dp)
-                                .then(if (here) Modifier.keyContainer("board-${g.key}", 28.dp) else Modifier)
+                                .then(if (g.key == carrier) Modifier.keyContainer("board-${g.key}", 28.dp) else Modifier)
                                 .combinedClickable(
                                     onClickLabel = if (here) "Open the ${g.key} canvas" else "Go to ${g.key}", onLongClickLabel = "Rename or merge",
                                     onLongClick = { newName = g.key; renaming = g.key },
