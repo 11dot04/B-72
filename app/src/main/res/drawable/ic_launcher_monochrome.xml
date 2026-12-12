@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M34,28 H66 a8,8 0 0 1 8,8 V62 L56,80 H34 a8,8 0 0 1 -8,-8 V36 a8,8 0 0 1 8,-8 z M34,38 H66 V43 H34 z M34,49 H58 V54 H34 z M34,60 H46 V65 H34 z" />
+    <group android:rotation="-9" android:pivotX="54" android:pivotY="54"><path android:fillColor="#80000000" android:pathData="M38,27 H64 a9,9 0 0 1 9,9 V72 a9,9 0 0 1 -9,9 H38 a9,9 0 0 1 -9,-9 V36 a9,9 0 0 1 9,-9 z" /></group>
+    <group android:rotation="5" android:pivotX="54" android:pivotY="54"><path android:fillColor="#BF000000" android:pathData="M42,24 H68 a9,9 0 0 1 9,9 V69 a9,9 0 0 1 -9,9 H42 a9,9 0 0 1 -9,-9 V33 a9,9 0 0 1 9,-9 z" /></group>
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M45,31 H65 a9,9 0 0 1 9,9 V72 a9,9 0 0 1 -9,9 H45 a9,9 0 0 1 -9,-9 V40 a9,9 0 0 1 9,-9 z M45,41 H63 a2,2 0 0 1 2,2 a2,2 0 0 1 -2,2 H45 a2,2 0 0 1 -2,-2 a2,2 0 0 1 2,-2 z M45,50 H57 a2,2 0 0 1 2,2 a2,2 0 0 1 -2,2 H45 a2,2 0 0 1 -2,-2 a2,2 0 0 1 2,-2 z M45,59 H60 a2,2 0 0 1 2,2 a2,2 0 0 1 -2,2 H45 a2,2 0 0 1 -2,-2 a2,2 0 0 1 2,-2 z" />
 </vector>
