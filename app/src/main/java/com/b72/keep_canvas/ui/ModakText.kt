@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 const val LOOK_MARK = '\u0001'
 val LOOK_NAMES = listOf("Serif", "Filled", "Outline", "Both", "Shadow", "Hairline", "Die-cut")
 
-fun lookOf(raw: String): Pair<Int, String> =
+fun stickerLookOf(raw: String): Pair<Int, String> =
     if (raw.length >= 2 && raw[0] == LOOK_MARK && raw[1] in '1'..'6') (raw[1] - '0') to raw.substring(2) else 0 to raw
 fun withLook(look: Int, text: String) = if (look in 1..6) "$LOOK_MARK$look$text" else text
 

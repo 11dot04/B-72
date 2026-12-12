@@ -165,7 +165,7 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
             }
             .graphicsLayer { rotationZ = latest.r },
     ) {
-        val (look, body) = if (isText) lookOf(s.k.substring(2)) else 0 to ""
+        val (look, body) = if (isText) stickerLookOf(s.k.substring(2)) else 0 to ""
         val modak = if (look > 0) resFamily(androidx.compose.ui.platform.LocalContext.current, "modak") else null
         if (isText && modak != null) ModakText(body, look, if (s.c == 3) ink else readableOn(onPage, pal[s.c.mod(pal.size)]), wPx, modak)
         else if (isText) androidx.compose.foundation.text.BasicText(

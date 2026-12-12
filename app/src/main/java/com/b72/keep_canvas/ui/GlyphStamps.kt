@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -238,7 +239,7 @@ val EmojiPicks: List<Pair<String, List<Int>>> = listOf(
 )
 
 /** Ready-made text stickers: short internet slang, set in Modak in rotating looks. */
-val WORDS = listOf(
+val SLANG = listOf(
     "peak", "mid", "absolute cinema", "no notes", "it's giving", "main character", "locked in", "cooked", "so back", "lowkey",
     "ate", "slay", "valid", "goated", "based", "fr fr", "iykyk", "touch grass", "core memory", "delulu", "chef's kiss", "that's a wrap", "10/10", "bet",
 )
@@ -295,7 +296,7 @@ fun glyphSections(color: Int, onStamp: (String, Int) -> Unit): LazyGridScope.() 
         }
         if (modak != null) {
             header("Words")
-            for ((i, w) in WORDS.withIndex()) item(span = { GridItemSpan(2) }) {
+            for ((i, w) in SLANG.withIndex()) item(span = { GridItemSpan(2) }) {
                 val look = i % 6 + 1
                 Box(
                     Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerHigh)

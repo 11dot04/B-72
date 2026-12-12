@@ -431,7 +431,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
             onClose = { trayMode = 0 },
         )
         textEdit?.let { (id, initial) ->
-            val (look0, body0) = lookOf(initial)
+            val (look0, body0) = stickerLookOf(initial)
             var txt by remember(id) { mutableStateOf(body0) }
             var look by remember(id) { mutableStateOf(look0) }
             val hasModak = resFamily(androidx.compose.ui.platform.LocalContext.current, "modak") != null
