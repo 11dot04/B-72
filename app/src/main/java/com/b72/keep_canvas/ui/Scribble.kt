@@ -16,6 +16,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -179,23 +181,40 @@ fun ScribbleText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val cache = remember { HashMap<String, List<Ink>>() }
     val own = text.hashCode()
-    // a struck-off line is set in Redacted Script, a face whose letters are scribbled out, when the build has it; else the pen strokes below are drawn
+    // a struck-off line is scribbled over in Redacted Script, a face whose letters are scribbles, laid over the words (which stay readable beneath)
+    // when the build has it; else the pen strokes below are drawn
     val ctxR = androidx.compose.ui.platform.LocalContext.current
     val redacted = remember { resFamily(ctxR, "redactedscript") }
+    val tm = androidx.compose.ui.text.rememberTextMeasurer()
     val pen = PENS[((seed % PENS.size) + PENS.size) % PENS.size]
     BasicText(
-        text, style = style.copy(color = if (done) color.copy(alpha = .6f) else color, fontFamily = if (done && redacted != null) redacted else style.fontFamily), maxLines = maxLines,
+        text, style = style.copy(color = if (done) color.copy(alpha = .6f) else color), maxLines = maxLines,
         overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
         modifier = modifier.drawWithContent {
             drawContent()
             val l = layout ?: return@drawWithContent
-            if (p <= 0f || redacted != null) return@drawWithContent
+            if (p <= 0f) return@drawWithContent
             val lines = l.lineCount
             for (i in 0 until lines) {
                 val lp = (p * lines - i).coerceIn(0f, 1f)
                 if (lp <= 0f) continue
                 val lf = l.getLineLeft(i); val rt = l.getLineRight(i); val tp = l.getLineTop(i); val bt = l.getLineBottom(i)
                 if (rt - lf < 4f) continue
+                if (redacted != null) {
+                    val seg = text.substring(l.getLineStart(i).coerceAtMost(text.length), l.getLineEnd(i, visibleEnd = true).coerceAtMost(text.length)).trimEnd()
+                    if (seg.isBlank()) continue
+                    val res = tm.measure(seg, style.copy(fontFamily = redacted, color = accent.copy(alpha = .9f), background = Color.Unspecified, textDecoration = null))
+                    val w = res.size.width.toFloat().coerceAtLeast(1f)
+                    val lh0 = bt - tp
+                    val x0r = lf - lh0 * .1f
+                    // the scribbles are stretched to the width the words really take, and the pen reaches them left to right
+                    clipRect(left = x0r, top = tp - lh0, right = x0r + (rt - lf + lh0 * .2f) * lp, bottom = bt + lh0) {
+                        scale(scaleX = (rt - lf) / w, scaleY = 1f, pivot = Offset(lf, tp)) {
+                            drawText(res, topLeft = Offset(lf, tp + (lh0 - res.size.height) / 2f))
+                        }
+                    }
+                    continue
+                }
                 val marks = cache.getOrPut("$i|$lf|$rt|$tp|$bt|$own|$pen") { strike(lf, rt, tp, bt, own + i * 977, pen) }
                 val lh = bt - tp
                 // the pen travels left to right: show what it has reached
