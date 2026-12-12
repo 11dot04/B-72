@@ -429,17 +429,28 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
             onClose = { trayMode = 0 },
         )
         textEdit?.let { (id, initial) ->
-            var txt by remember(id) { mutableStateOf(initial) }
+            val (look0, body0) = lookOf(initial)
+            var txt by remember(id) { mutableStateOf(body0) }
+            var look by remember(id) { mutableStateOf(look0) }
+            val hasModak = resFamily(androidx.compose.ui.platform.LocalContext.current, "modak") != null
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { textEdit = null },
                 title = { Text(if (id == null) "Add text" else "Edit text") },
-                text = { androidx.compose.material3.OutlinedTextField(txt, { txt = it }, minLines = 2, label = { Text("Your words") }) },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.material3.OutlinedTextField(txt, { txt = it }, minLines = 2, label = { Text("Your words") })
+                        if (hasModak) androidx.compose.foundation.layout.Row(
+                            Modifier.padding(top = 12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) { for ((i, n) in LOOK_NAMES.withIndex()) androidx.compose.material3.FilterChip(look == i, { look = i }, label = { Text(n) }) }
+                    }
+                },
                 confirmButton = {
                     androidx.compose.material3.TextButton({
                         val v = txt.trim()
                         if (v.isNotEmpty()) {
-                            if (id == null) placed.add(com.b72.keep_canvas.data.Stuck("p${System.nanoTime()}", "t:$v", centreX((-pan.x).roundToInt(), swPx, s.cw, .3f), centreY((-pan.y).roundToInt(), shPx, s.cw, topInset, .1f), .3f, 0f, 3))
-                            else placed.update(id) { it.copy(k = "t:$v") }
+                            if (id == null) placed.add(com.b72.keep_canvas.data.Stuck("p${System.nanoTime()}", "t:" + withLook(look, v), centreX((-pan.x).roundToInt(), swPx, s.cw, .3f), centreY((-pan.y).roundToInt(), shPx, s.cw, topInset, .1f), .3f, 0f, 3))
+                            else placed.update(id) { it.copy(k = "t:" + withLook(look, v)) }
                         }
                         textEdit = null
                     }) { Text("Done") }

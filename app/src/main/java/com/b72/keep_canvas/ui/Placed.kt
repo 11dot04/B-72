@@ -163,8 +163,11 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
             }
             .graphicsLayer { rotationZ = latest.r },
     ) {
-        if (isText) androidx.compose.foundation.text.BasicText(
-            s.k.substring(2),
+        val (look, body) = if (isText) lookOf(s.k.substring(2)) else 0 to ""
+        val modak = if (look > 0) resFamily(androidx.compose.ui.platform.LocalContext.current, "modak") else null
+        if (isText && modak != null) ModakText(body, look, if (s.c == 3) ink else pal[s.c.mod(pal.size)], wPx, modak)
+        else if (isText) androidx.compose.foundation.text.BasicText(
+            body,
             style = androidx.compose.ui.text.TextStyle(
                 fontFamily = Serif, fontSize = with(density) { (wPx / 8.5f).toSp() }, lineHeight = with(density) { (wPx / 6.2f).toSp() },
                 color = if (s.c == 3) ink else pal[s.c.mod(pal.size)],
