@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -190,7 +189,7 @@ fun ScribbleText(
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
     val pen = PENS[((seed % PENS.size) + PENS.size) % PENS.size]
     BasicText(
-        text, style = style.copy(color = if (done) color.copy(alpha = if (redacted != null) .5f else .6f) else color), maxLines = maxLines,
+        text, style = style.copy(color = if (done) color.copy(alpha = if (redacted != null) .55f else .6f) else color), maxLines = maxLines,
         overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
         modifier = modifier.drawWithContent {
             drawContent()
@@ -205,10 +204,7 @@ fun ScribbleText(
                 if (redacted != null) {
                     val seg = text.substring(l.getLineStart(i).coerceAtMost(text.length), l.getLineEnd(i, visibleEnd = true).coerceAtMost(text.length)).trimEnd()
                     if (seg.isBlank()) continue
-                    val res = tm.measure(seg, style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent.copy(alpha = .95f), background = Color.Unspecified, textDecoration = null))
-                    // a second pass with a thin outline thickens the strokes, so the words beneath are crossed out hard
-                    val res2 = tm.measure(seg, style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent.copy(alpha = .95f), background = Color.Unspecified, textDecoration = null,
-                        drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = (if (style.fontSize.isSpecified) style.fontSize.toPx() else 18.dp.toPx()) * .05f, join = androidx.compose.ui.graphics.StrokeJoin.Round)))
+                    val res = tm.measure(seg, style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent.copy(alpha = .8f), background = Color.Unspecified, textDecoration = null))
                     val w = res.size.width.toFloat().coerceAtLeast(1f)
                     val lh0 = bt - tp
                     val x0r = lf - lh0 * .1f
@@ -216,7 +212,6 @@ fun ScribbleText(
                     clipRect(left = x0r, top = tp - lh0, right = x0r + (rt - lf + lh0 * .2f) * lp, bottom = bt + lh0) {
                         scale(scaleX = (rt - lf) / w, scaleY = 1f, pivot = Offset(lf, tp)) {
                             drawText(res, topLeft = Offset(lf, tp + (lh0 - res.size.height) / 2f))
-                            drawText(res2, topLeft = Offset(lf, tp + (lh0 - res2.size.height) / 2f))
                         }
                     }
                     continue
