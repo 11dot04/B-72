@@ -802,7 +802,7 @@ private fun ShotPage(
                 IconButton(onClick = { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(s.uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }) { Icon(Icons.Rounded.OpenInNew, "Open in another app") }
                 IconButton(onClick = onReview) { Icon(Icons.Rounded.Undo, "Review again") }
                 IconButton(onClick = onRetry, enabled = !retrying) {
-                    if (retrying) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Refresh, "Read again with the assistant")
+                    if (retrying) androidx.compose.material3.LoadingIndicator(Modifier.size(24.dp)) else Icon(Icons.Rounded.Refresh, "Read again with the assistant")
                 }
             },
             trailingContent = { IconButton(onClick = onDelete) { Icon(Icons.Rounded.Delete, "Delete", tint = cs.error) } },

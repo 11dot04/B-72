@@ -44,6 +44,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,6 +63,10 @@ import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.AddReaction
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
@@ -93,6 +99,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.layer.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.gestures.drag
@@ -337,11 +344,16 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
         val heroes = cards.groupBy { it.noteId }.map { (note, own) -> (own.firstOrNull { it.id == Opening.from[note] } ?: own.first()).id }.toSet()
         val handOff = rememberHandOff()
         val ticks = rememberTicks()
+        val shot = androidx.compose.ui.graphics.rememberGraphicsLayer()
+        val appCtx = androidx.compose.ui.platform.LocalContext.current
+        var more by remember { mutableStateOf(false) }
         val rankOf = ordered.mapIndexed { i, c -> c.id to (i + 1f) / (ordered.size + 1f) }.toMap()   // 0..1, in the order the cards are drawn: below the floating bars at 10
         Box(
             Modifier.fillMaxSize().topBlur(6.dp, .14f)
                 // and a wash of the ground colour from the top edge, so the title keeps its contrast over a bright photo
                 .drawWithContent { drawContent(); drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to t.bg.copy(alpha = .8f), 1f to Color.Transparent, endY = size.height * .13f)) }
+                // the content is also recorded into a layer, so the canvas can be sent as a picture
+                .drawWithContent { val inner = this; shot.record { inner.drawContent() }; drawLayer(shot) }
                 .panning(pan).pointerInput(Unit) { detectTapGestures(onDoubleTap = { pan.home() }) },
         ) {
             if (grid) Canvas(Modifier.fillMaxSize()) {
@@ -407,7 +419,25 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
             // undo and redo only exist once there is something to undo or redo
             androidx.compose.animation.AnimatedVisibility(placed.canUndo) { IconButton(onClick = { placed.undo() }, colors = btn) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") } }
             androidx.compose.animation.AnimatedVisibility(placed.canRedo) { IconButton(onClick = { placed.redo() }, colors = btn) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") } }
-            IconButton(onClick = { gridPref = 1 - gridPref }, colors = btn) { Icon(Icons.Rounded.GridOn, if (grid) "Hide the dot grid" else "Show the dot grid") }
+            // arrange mode: out of it a pan never moves a stamp or a text, in it all of them can be dragged
+            IconButton(onClick = { placed.editing = !placed.editing; placed.selected = null }, colors = btn) {
+                Icon(if (placed.editing) Icons.Rounded.Check else Icons.Rounded.OpenWith, if (placed.editing) "Done arranging" else "Arrange stamps and text")
+            }
+            Box {
+                IconButton(onClick = { more = true }, colors = btn) { Icon(Icons.Rounded.MoreVert, "More") }
+                androidx.compose.material3.DropdownMenu(more, { more = false }) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(if (grid) "Hide the dot grid" else "Show the dot grid") },
+                        leadingIcon = { Icon(Icons.Rounded.GridOn, null) },
+                        onClick = { more = false; gridPref = 1 - gridPref },
+                    )
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Share as image") },
+                        leadingIcon = { Icon(Icons.Rounded.Share, null) },
+                        onClick = { more = false; scope.launch { runCatching { shareCanvasImage(appCtx, shot, t.bg.toArgb(), tag) } } },
+                    )
+                }
+            }
         }
         if (placed.drawing) {
             DrawLayer(placed, (-pan.x).roundToInt(), (-pan.y).roundToInt(), s.cw, topInset, Modifier.fillMaxSize())
@@ -434,26 +464,46 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
         textEdit?.let { (id, initial) ->
             val (look0, body0) = stickerLookOf(initial)
             var txt by remember(id) { mutableStateOf(body0) }
-            var look by remember(id) { mutableStateOf(look0) }
-            val hasModak = resFamily(androidx.compose.ui.platform.LocalContext.current, "modak") != null
+            // the font comes first: Instrument Serif (the plain text) or Modak, whose six looks are offered only once Modak is chosen
+            var modakOn by remember(id) { mutableStateOf(look0 > 0) }
+            var look by remember(id) { mutableStateOf(if (look0 > 0) look0 else 1) }
+            val modakFam = resFamily(androidx.compose.ui.platform.LocalContext.current, "modak")
+            val hasModak = modakFam != null
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { textEdit = null },
                 title = { Text(if (id == null) "Add text" else "Edit text") },
                 text = {
                     androidx.compose.foundation.layout.Column {
-                        androidx.compose.material3.OutlinedTextField(txt, { txt = it }, minLines = 2, label = { Text("Your words") })
-                        if (hasModak) androidx.compose.foundation.layout.Row(
-                            Modifier.padding(top = 12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                        ) { for ((i, n) in LOOK_NAMES.withIndex()) androidx.compose.material3.FilterChip(look == i, { look = i }, label = { Text(n) }) }
+                        // what it will look like, in the chosen face
+                        androidx.compose.material3.Surface(
+                            Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Box(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(16.dp), contentAlignment = Alignment.CenterStart) {
+                                val shown = txt.ifBlank { "Your words" }
+                                if (modakOn && modakFam != null) ModakText(shown, look, MaterialTheme.colorScheme.primary, with(density) { 240.dp.toPx() }, modakFam)
+                                else androidx.compose.foundation.text.BasicText(shown, style = androidx.compose.ui.text.TextStyle(fontFamily = Serif, fontSize = 30.sp, lineHeight = 34.sp, color = MaterialTheme.colorScheme.onSurface))
+                            }
+                        }
+                        androidx.compose.material3.OutlinedTextField(txt, { txt = it }, minLines = 2, label = { Text("Your words") }, modifier = Modifier.fillMaxWidth())
+                        if (hasModak) {
+                            Text("FONT", style = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp, letterSpacing = .6.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+                            GroupTabs(listOf("Instrument Serif", "Modak"), emptyList(), if (modakOn) 1 else 0, { modakOn = it == 1 })
+                            if (modakOn) {
+                                Text("Modak is a fat, inflated display face. Choose how it is set:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+                                androidx.compose.foundation.layout.Row(
+                                    Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                ) { for (i in 1 until LOOK_NAMES.size) androidx.compose.material3.FilterChip(look == i, { look = i }, label = { Text(LOOK_NAMES[i]) }) }
+                            }
+                        }
                     }
                 },
                 confirmButton = {
                     androidx.compose.material3.TextButton({
                         val v = txt.trim()
                         if (v.isNotEmpty()) {
-                            if (id == null) placed.add(com.b72.keep_canvas.data.Stuck("p${System.nanoTime()}", "t:" + withLook(look, v), centreX((-pan.x).roundToInt(), swPx, s.cw, .3f), centreY((-pan.y).roundToInt(), shPx, s.cw, topInset, .1f), .3f, 0f, 3))
-                            else placed.update(id) { it.copy(k = "t:" + withLook(look, v)) }
+                            if (id == null) placed.add(com.b72.keep_canvas.data.Stuck("p${System.nanoTime()}", "t:" + withLook(if (modakOn) look else 0, v), centreX((-pan.x).roundToInt(), swPx, s.cw, .3f), centreY((-pan.y).roundToInt(), shPx, s.cw, topInset, .1f), .3f, 0f, 3))
+                            else placed.update(id) { it.copy(k = "t:" + withLook(if (modakOn) look else 0, v)) }
                         }
                         textEdit = null
                     }) { Text("Done") }
@@ -462,7 +512,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
             )
         }
         // the five tools stand in a floating bar along the bottom, all in view; the new-note button beside it
-        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(30.dp)).background(t.tc).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly,

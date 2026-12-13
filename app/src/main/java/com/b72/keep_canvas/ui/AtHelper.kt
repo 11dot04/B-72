@@ -149,6 +149,7 @@ class AtHelper(
 }
 
 /** The cards for requests in flight or answered, and the words that complete a half-typed `@`. Sits over the keyboard. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AtBar(h: AtHelper) {
     val cs = MaterialTheme.colorScheme
@@ -170,7 +171,7 @@ fun AtBar(h: AtHelper) {
                     }
                     when (s.state) {
                         0 -> Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            androidx.compose.material3.LoadingIndicator(Modifier.size(24.dp))
                             Text("  Looking… keep writing", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                         }
                         1 -> for (o in s.options) Row(

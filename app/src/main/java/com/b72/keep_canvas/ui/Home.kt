@@ -121,6 +121,7 @@ import com.b72.keep_canvas.data.matchesQuery
 import com.b72.keep_canvas.data.searchScore
 import com.b72.keep_canvas.data.searchText
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -319,7 +320,8 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
     Scaffold(containerColor = MaterialTheme.colorScheme.surface) { inner ->
         LazyVerticalStaggeredGrid(
             state = grid,
-            columns = StaggeredGridCells.Fixed(cols),
+            // a wide window (landscape, a tablet) gets as many columns as fit, instead of the phone's one or two
+            columns = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600) StaggeredGridCells.Adaptive(190.dp) else StaggeredGridCells.Fixed(cols),
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = swap.value }.bottomBlur(5.dp, .78f),
             contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp,
@@ -481,7 +483,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
     // the pill is the container the search page grows out of; while the page is open the pill steps aside
     androidx.compose.animation.AnimatedVisibility(
         // the bar stays above a page that is closing, so it is never covered for a moment as the page settles
-        visible = !searching && !selecting, modifier = Modifier.align(Alignment.TopCenter).then(if (searching) Modifier else Modifier.floating()),
+        visible = !searching && !selecting, modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).then(if (searching) Modifier else Modifier.floating()),
         enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None,
     ) {
         KeepBar(

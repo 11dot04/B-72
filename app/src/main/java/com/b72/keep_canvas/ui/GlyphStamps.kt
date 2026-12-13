@@ -238,12 +238,6 @@ val EmojiPicks: List<Pair<String, List<Int>>> = listOf(
     "Symbols" to listOf(0x2764, 0x1F499, 0x2B50, 0x2728, 0x1F4AF, 0x2705, 0x2757, 0x2753, 0x1F389, 0x1F3C6, 0x1F381, 0x1F4A5)
 )
 
-/** Ready-made text stickers: short internet slang, set in Modak in rotating looks. */
-val SLANG = listOf(
-    "peak", "mid", "absolute cinema", "no notes", "it's giving", "main character", "locked in", "cooked", "so back", "lowkey",
-    "ate", "slay", "valid", "goated", "based", "fr fr", "iykyk", "touch grass", "core memory", "delulu", "chef's kiss", "that's a wrap", "10/10", "bet",
-)
-
 /** "a:E017" is an Allkin gesture, "e:1F600" a Noto Emoji; both are drawn as plain glyphs in the pen colour. */
 fun glyphOf(k: String): Pair<Char, Int>? {
     if (k.length < 3 || k[1] != ':' || (k[0] != 'a' && k[0] != 'e')) return null
@@ -282,7 +276,6 @@ fun glyphSections(color: Int, onStamp: (String, Int) -> Unit): LazyGridScope.() 
     val cs = MaterialTheme.colorScheme
     val gestures = remember { resFamily(ctx, "allkin") != null }
     val emoji = remember { EmojiFont.family(ctx, 400) != null }
-    val modak = remember { resFamily(ctx, "modak") }
     return {
         fun header(t: String) = item(span = { GridItemSpan(maxLineSpan) }) {
             Text(t.uppercase(), style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = .6.sp), color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
@@ -293,17 +286,6 @@ fun glyphSections(color: Int, onStamp: (String, Int) -> Unit): LazyGridScope.() 
                     .clickable(onClickLabel = name) { onStamp("$kind:" + Integer.toHexString(cp).uppercase(), color) }.padding(10.dp),
                 contentAlignment = androidx.compose.ui.Alignment.Center,
             ) { GlyphStampView(kind, cp, color, Modifier) }
-        }
-        if (modak != null) {
-            header("Words")
-            for ((i, w) in SLANG.withIndex()) item(span = { GridItemSpan(2) }) {
-                val look = i % 6 + 1
-                Box(
-                    Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(18.dp)).background(cs.surfaceContainerHigh)
-                        .clickable(onClickLabel = w) { onStamp("t:" + withLook(look, w), color) }.padding(horizontal = 12.dp),
-                    contentAlignment = androidx.compose.ui.Alignment.Center,
-                ) { ModakText(w, look, cs.primary, with(LocalDensity.current) { 190.dp.toPx() }, modak) }
-            }
         }
         if (gestures) {
             header("Gestures")

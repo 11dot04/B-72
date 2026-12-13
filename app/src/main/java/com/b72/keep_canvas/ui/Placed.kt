@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -79,6 +80,8 @@ import kotlin.math.roundToInt
 class PlacedState(private val repo: Repo, private val tag: String) {
     val items = mutableStateListOf<Stuck>()
     var selected by mutableStateOf<String?>(null)
+    /** Arrange mode: every item can be dragged straight away. Out of it, an item must be tapped first, so a pan that starts on one moves the canvas, not the item. */
+    var editing by mutableStateOf(false)
     var drawing by mutableStateOf(false)
     var pen by mutableStateOf(0)
     private var seeded = false
@@ -152,9 +155,11 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
     Box(
         Modifier
             .offset { IntOffset((s.x * cw + origin().x).roundToInt(), (s.y * cw + topInset + origin().y).roundToInt()) }
-            .then(if (isText) Modifier.width(with(density) { wPx.toDp() }) else Modifier.size(with(density) { wPx.toDp() }, with(density) { (wPx * aspect).toDp() }))
+            // plain text takes only the room its words do, so empty space beside it does not catch touches meant for the canvas
+            .then(if (isText && stickerLookOf(s.k.substring(2)).first == 0) Modifier.widthIn(max = with(density) { wPx.toDp() }) else if (isText) Modifier.width(with(density) { wPx.toDp() }) else Modifier.size(with(density) { wPx.toDp() }, with(density) { (wPx * aspect).toDp() }))
             .pointerInput(s.id) { detectTapGestures(onDoubleTap = { if (isText) onEditText(s.id) }) { st.selected = if (st.selected == s.id) null else s.id } }
-            .pointerInput(s.id) {
+            .pointerInput(s.id, st.editing || st.selected == s.id) {
+                if (!(st.editing || st.selected == s.id)) return@pointerInput
                 detectTransformGestures { _, pan, zoom, rot ->
                     st.selected = s.id
                     st.update(s.id) { o ->
@@ -194,6 +199,7 @@ private fun PlacedItem(s: Stuck, st: PlacedState, cw: Float, topInset: Float, ri
             img?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Fit) }
         }
         if (on) Box(Modifier.matchParentSize().border(2.dp, ring, RoundedCornerShape(10.dp)))
+        else if (st.editing) Box(Modifier.matchParentSize().border(1.dp, ring.copy(alpha = .5f), RoundedCornerShape(10.dp)))
     }
 }
 
