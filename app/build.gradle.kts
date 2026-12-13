@@ -50,16 +50,12 @@ android {
     buildTypes {
         debug { signingConfig = signingConfigs.getByName("debug") }
         // Signed with the same key as the debug build, so a release installs over it and keeps its data.
-        // Shrinking is off unless asked for (-Pminify): the assistant and the sentence encoder use native code and reflection.
+        // Shrunk with R8 and its resources trimmed; the keep rules in proguard-rules.pro cover the assistant, the sentence encoder and ML Kit,
+        // which use native code and reflection. -PnoMinify turns it off, should a build ever need to be compared against the unshrunk one.
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
-            isMinifyEnabled = project.hasProperty("minify")
-            isShrinkResources = project.hasProperty("minify")
-            // -PtestCopy builds a separate app that installs beside the real one and cannot touch its data
-            if (project.hasProperty("testCopy")) {
-                applicationIdSuffix = ".r8test"
-                manifestPlaceholders["appLabel"] = "B-72 test"
-            }
+            isMinifyEnabled = !project.hasProperty("noMinify")
+            isShrinkResources = !project.hasProperty("noMinify")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

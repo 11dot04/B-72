@@ -1,4 +1,4 @@
-# Only used when the build is run with -Pminify (release builds are not shrunk by default).
+# Release builds are shrunk with R8 (turn it off with -PnoMinify).
 -keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
 # kotlinx.serialization
 -keepclassmembers class **$$serializer { *; }
