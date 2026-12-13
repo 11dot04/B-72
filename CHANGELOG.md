@@ -2,7 +2,17 @@
 
 The newest version is on top. The release workflow uses the section for the tag being released as the release notes.
 
-## Unreleased
+## 1.0.0
+
+**Canvas**
+- An Arrange button at the top right of a canvas: out of it, a pan that starts on a stamp or a line of text moves the canvas, not the item (tap an item to move it); in it, every item can be dragged and shows its outline. Plain text now takes only the room its words do.
+- A canvas can be sent as a picture: More, then Share as image sends what the canvas shows, without the buttons.
+- The text dialog starts with the font, Instrument Serif or Modak, shows the result as you type, and offers Modak's six looks only when Modak is chosen.
+- Turning the phone no longer restarts the app. On a wide screen (landscape, a tablet) the notes grid fills with as many columns as fit, and the search bar and the canvas tools keep a sensible width.
+- The ghost of a note's page that sometimes flickered when swiping the Library shelf, or turning the canvas wheel, right after closing one is gone.
+
+**Release**
+- Release builds are shrunk with R8 and their resources trimmed, so the APK is smaller; each release carries its mapping file for reading crash reports.
 
 **Library and sharing**
 - Books stand on the shelf as their covers, with a hinge, a block of pages and a shadow on the ledge; the book in the middle comes forward. Films are posters with a ticket stub (runtime and rating) that drops in beneath the one in front. Both now scroll and snap like the song and recipe shelves, and the old spine, fan and cube views are gone.
