@@ -79,13 +79,17 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME}"
           cp app/build/outputs/apk/release/app-release.apk "B-72-${v}.apk"
+          # the R8 mapping turns a crash report from this build back into readable names
+          cp app/build/outputs/mapping/release/mapping.txt "mapping-${v}.txt"
           # the notes are the CHANGELOG section for this version, or generated from commits when there is none
           awk -v v="${v#v}" '$0 ~ "^## " v "$" {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
           if [ ! -s notes.md ]; then echo "" > notes.md; fi
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: B-72-${{ github.ref_name }}.apk
+          files: |
+            B-72-${{ github.ref_name }}.apk
+            mapping-${{ github.ref_name }}.txt
           body_path: notes.md
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
