@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
@@ -779,6 +780,7 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
     var assistant by remember { mutableStateOf(false) }
     var services by remember { mutableStateOf(false) }
     var drive by remember { mutableStateOf(false) }
+    var updating by remember { mutableStateOf(false) }
     var trash by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(jump) { when (jump) { "ai" -> assistant = true; "backup" -> drive = true; "trash" -> trash = true } }
     if (trash) TrashSheet(repo) { trash = false }
@@ -913,10 +915,12 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
                 Entry("Archive & trash", Icons.Rounded.Archive) { trash = true },
             ))
             Group("Backup and import", listOf(
+                Entry(com.b72.keep_canvas.data.Updater.available?.let { "Update available: ${it.tag}" } ?: "Check for updates", Icons.Rounded.SystemUpdate) { updating = true },
                 Entry("Backup and restore", Icons.Rounded.CloudUpload) { drive = true },
                 Entry("Import markdown or text files", Icons.Rounded.Notes, keepOpen = true) { md.launch(arrayOf("*/*")) },
                 Entry("Import from Google Keep", Icons.Rounded.Notes, keepOpen = true) { keep.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) },
             ))
+            if (updating) UpdateSheet { updating = false }
             if (drive) DriveSheet(
                 repo,
                 onSaveFile = { drive = false; save.launch("b72-backup.zip") },

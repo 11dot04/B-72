@@ -6,6 +6,7 @@ The newest version is on top. The release workflow uses the section for the tag 
 
 **Canvas**
 - An Arrange button at the top right of a canvas: out of it, a pan that starts on a stamp or a line of text moves the canvas, not the item (tap an item to move it); in it, every item can be dragged and shows its outline. Plain text now takes only the room its words do.
+- Updates: the side menu has Check for updates. It reads the newest release on GitHub, downloads its APK, checks that Android will accept it as an update of the installed app (same key, newer version) and hands it to the system installer. The app also looks once a day on its own, which can be turned off in that sheet; the menu then says when an update is waiting.
 - A canvas can be sent as a picture: More, then Share as image sends what the canvas shows, without the buttons.
 - The text dialog starts with the font, Instrument Serif or Modak, shows the result as you type, and offers Modak's six looks only when Modak is chosen.
 - Turning the phone no longer restarts the app. On a wide screen (landscape, a tablet) the notes grid fills with as many columns as fit, and the search bar and the canvas tools keep a sensible width.

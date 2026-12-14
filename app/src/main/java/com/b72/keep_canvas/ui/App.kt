@@ -62,6 +62,7 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
     val scope = rememberCoroutineScope()
     val repo = remember { Repo.get(ctx) }
     LaunchedEffect(Unit) { com.b72.keep_canvas.data.Assistant.refresh(ctx.applicationContext); repo.init() }
+    AutoUpdateCheck()
     val loaded = repo.loaded
     // photos that have not been read yet are read once, in the background, so search can find their text
     val unread = loaded?.library?.notes?.sumOf { n -> n.blocks.count { com.b72.keep_canvas.data.needsWork(it) } } ?: 0
