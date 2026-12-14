@@ -382,8 +382,39 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
         add(Triple(Icons.Rounded.EditCalendar, "Last edited", if (note.edited > 0) at(note.edited) to ago(note.edited) else "Not changed since it was made" to ""))
         if (facts.isNotEmpty()) add(Triple(Icons.Rounded.Notes, "Inside", facts.joinToString(" · ") to ""))
     }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val csv = androidx.compose.runtime.remember(note.blocks) { com.b72.keep_canvas.data.ledgerCsv(note.blocks.joinToString("\n") { it.tripText() }) }
+    val acts = buildList {
+        if (csv != null) add(Triple(Icons.Rounded.Notes, "Export ledger as CSV", {
+            onDismiss()
+            runCatching {
+                val dir = java.io.File(ctx.cacheDir, "exports").apply { mkdirs() }
+                val f = java.io.File(dir, (note.title.ifBlank { "ledger" }.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "ledger" }) + ".csv")
+                f.writeText(csv)
+                val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                ctx.startActivity(android.content.Intent.createChooser(
+                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/csv").putExtra(android.content.Intent.EXTRA_STREAM, u).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), "Export ledger"))
+            }
+            Unit
+        }))
+        if (onRead != null) add(Triple(Icons.Rounded.AutoAwesome, "Summarise and tag this note", { onDismiss(); onRead(); android.widget.Toast.makeText(ctx, "Reading the note…", android.widget.Toast.LENGTH_SHORT).show() }))
+        if (onParts != null) add(Triple(Icons.Rounded.Layers, "Remove parts of this note", { onDismiss(); onParts() }))
+        for (pr in moveTo) add(Triple(Icons.Rounded.Inventory2, "Move to ${pr.name}", { onDismiss(); onMove(pr.id) }))
+        for (t in note.tags) add(Triple(Icons.Rounded.Dashboard, "Open the $t canvas", { onDismiss(); onTag(t) }))
+    }
+    val groups = if (acts.isEmpty()) 2 else 3
     DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, if (onArchive != null) 4 else 3)) {
+        // the common actions as bare icons in one row, the way Chrome's menu does it; the long ones stay below as text
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groups)) {
+            Row(Modifier.widthIn(min = 280.dp).fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onDismiss(); onShare() }) { Icon(Icons.Rounded.Share, "Share as text") }
+                if (onStyle != null) IconButton(onClick = { onDismiss(); onStyle() }) { Icon(Icons.Rounded.ViewAgenda, "Style") }
+                if (onArchive != null) IconButton(onClick = { onDismiss(); onArchive() }) { Icon(Icons.Rounded.Inventory2, "Archive") }
+                IconButton(onClick = { onDismiss(); onDelete() }) { Icon(Icons.Rounded.DeleteOutline, "Delete note", tint = cs.error) }
+            }
+        }
+        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, groups)) {
             MenuLabel("About this note")
             HorizontalDivider(Modifier.padding(MenuDefaults.HorizontalDividerPadding))
             Column(Modifier.widthIn(min = 280.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -402,48 +433,13 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
                 }
             }
         }
-        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, if (onArchive != null) 4 else 3)) {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            val csv = androidx.compose.runtime.remember(note.blocks) { com.b72.keep_canvas.data.ledgerCsv(note.blocks.joinToString("\n") { it.tripText() }) }
-            val acts = buildList {
-                if (onStyle != null) add(Triple(Icons.Rounded.ViewAgenda, "Style", { onDismiss(); onStyle() }))
-                add(Triple(Icons.Rounded.Share, "Share as text", { onDismiss(); onShare() }))
-                if (csv != null) add(Triple(Icons.Rounded.Notes, "Export ledger as CSV", {
-                    onDismiss()
-                    runCatching {
-                        val dir = java.io.File(ctx.cacheDir, "exports").apply { mkdirs() }
-                        val f = java.io.File(dir, (note.title.ifBlank { "ledger" }.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifBlank { "ledger" }) + ".csv")
-                        f.writeText(csv)
-                        val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-                        ctx.startActivity(android.content.Intent.createChooser(
-                            android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/csv").putExtra(android.content.Intent.EXTRA_STREAM, u).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), "Export ledger"))
-                    }
-                    Unit
-                }))
-                if (onRead != null) add(Triple(Icons.Rounded.AutoAwesome, "Summarise and tag this note", { onDismiss(); onRead(); android.widget.Toast.makeText(ctx, "Reading the note…", android.widget.Toast.LENGTH_SHORT).show() }))
-                if (onParts != null) add(Triple(Icons.Rounded.Layers, "Remove parts of this note", { onDismiss(); onParts() }))
-                                for (pr in moveTo) add(Triple(Icons.Rounded.Inventory2, "Move to ${pr.name}", { onDismiss(); onMove(pr.id) }))
-                for (t in note.tags) add(Triple(Icons.Rounded.Dashboard, "Open the $t canvas", { onDismiss(); onTag(t) }))
-            }
-            acts.forEach { (icon, label, go) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = go, leadingIcon = { Icon(icon, null) })
-            }
-        }
-        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-        val groups = if (onArchive != null) 4 else 3
-        if (onArchive != null) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, groups)) {
-                DropdownMenuItem(text = { Text("Archive") }, onClick = { onDismiss(); onArchive() }, leadingIcon = { Icon(Icons.Rounded.Inventory2, null) })
-            }
+        if (acts.isNotEmpty()) {
             Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-        }
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(groups - 1, groups), containerColor = cs.errorContainer) {
-            DropdownMenuItem(
-                text = { Text("Delete note", color = cs.onErrorContainer) },
-                onClick = { onDismiss(); onDelete() },
-                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = cs.onErrorContainer) },
-            )
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, groups)) {
+                acts.forEach { (icon, label, go) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = go, leadingIcon = { Icon(icon, null) })
+                }
+            }
         }
     }
 }

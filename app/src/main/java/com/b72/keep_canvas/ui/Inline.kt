@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.focus.FocusRequester
@@ -184,6 +185,7 @@ fun InlineBody(
         }
     }
     val pill = MaterialTheme.colorScheme.tertiary.copy(alpha = .26f)
+    val redactF = remember { resFamily(ctxHand, "redactedscriptbold") ?: resFamily(ctxHand, "redactedscript") }
     Box(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(bottom = 12.dp).then(
             if (!numbered) Modifier else Modifier.drawBehind {
@@ -236,6 +238,11 @@ fun InlineBody(
                 val x = l.getLineRight(line) + 12.dp.toPx()
                 if (x < size.width) drawLine(pal.fg.copy(alpha = .22f), Offset(x, y), Offset(size.width, y), 1.dp.toPx())
             }
+        }.drawWithContent {
+            drawContent()
+            // struck-through words: Redacted Script scribbled over them, in full strength
+            val l = lay
+            if (l != null && redactF != null && st.spans.any { it.c == "s" }) redactRuns(l, st.spans, tm, style, redactF, pal.fg)
         },
     ) {
         if (!editing && links && st.tv.text.isNotEmpty()) {

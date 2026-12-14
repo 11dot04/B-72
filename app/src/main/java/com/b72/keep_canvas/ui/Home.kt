@@ -874,10 +874,22 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
     }
     androidx.compose.material3.Surface(color = cs.surface, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = NavInset)) {
-            Column(Modifier.padding(horizontal = 12.dp).padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cs.primaryContainer).statusBarsPadding().padding(horizontal = 20.dp, vertical = 20.dp)) {
-                Spacer(Modifier.height(40.dp))   // room for the back button, which floats over the top-left of this card
-                Text("B-72", style = flexStyle(40.sp, wght = 760, rond = 40f, lh = 1f), color = cs.onPrimaryContainer)
-                Text("Settings and your data. All of it stays on this phone unless you back it up.", style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer.copy(alpha = .8f), modifier = Modifier.padding(top = 6.dp))
+            // the app's own mark in a tile in the theme's colours, its name and version beside it; the back button floats over the top left
+            val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull().orEmpty() }
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).padding(top = 72.dp, bottom = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(88.dp).clip(RoundedCornerShape(30.dp)).background(cs.primary), contentAlignment = Alignment.Center) {
+                        Image(
+                            androidx.compose.ui.res.painterResource(com.b72.keep_canvas.R.drawable.ic_launcher_monochrome), null,
+                            Modifier.size(88.dp).scale(1.18f), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(cs.onPrimary),
+                        )
+                    }
+                    Column(Modifier.padding(start = 18.dp)) {
+                        Text("B-72", style = flexStyle(44.sp, wght = 760, rond = 40f, lh = 1f), color = cs.onSurface)
+                        if (version.isNotEmpty()) Text("Version $version", style = MaterialTheme.typography.labelLarge, color = cs.primary, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+                Text("Settings and your data. All of it stays on this phone unless you back it up.", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 18.dp))
             }
             var saveShots by UiPrefs.saveShots
             Group("On this phone", listOf(

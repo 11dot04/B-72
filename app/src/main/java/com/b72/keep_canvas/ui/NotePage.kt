@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Draw
 import com.b72.keep_canvas.data.entities
@@ -219,7 +220,6 @@ fun NotePage(
     val barBottomPx = with(density) { 64.dp.toPx() }
     val fadePx = with(density) { 24.dp.toPx() }
     var titleBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val barP by remember {
         derivedStateOf {
             if (ls.firstVisibleItemIndex > 0) 1f
@@ -253,7 +253,7 @@ fun NotePage(
     Box(Modifier.matchParentSize().graphicsLayer { alpha = frameA }.background(frame))
     Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
     Spacer(Modifier.height(6.dp))
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).container(shared, "card-${note.id}", 28.dp, reveal = true).clip(RoundedCornerShape(28.dp)).background(pal.bg).nestedScroll(scrollBehavior.nestedScrollConnection)) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().container(shared, "card-${note.id}", 28.dp, reveal = true).clip(RoundedCornerShape(28.dp)).background(pal.bg)) {
         val w = maxWidth - 32.dp
         val wPx = with(density) { w.toPx() }
         val lay = if (title.isNotEmpty()) rememberTitleLay(title, wPx, note.id, style = note.layout) else null
@@ -470,26 +470,21 @@ fun NotePage(
         }
         }
 
-        // Material's own top app bar: transparent over the big title, the page colour once content scrolls under it
-        TopAppBar(
-            title = {
-                Text(
-                    title,
-                    style = flexStyle(22.sp, wght = 700, rond = 40f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { alpha = barP; translationY = (1f - barP) * 10.dp.toPx() },
-                )
-            },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
-            actions = {
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent, scrolledContainerColor = pal.bg,
-                navigationIconContentColor = pal.fg, titleContentColor = pal.fg, actionIconContentColor = pal.fg,
-            ),
-            scrollBehavior = scrollBehavior,
-        )
+        // floating pills instead of a top bar: back on the left, undo and redo on the right; the title scrolls away under them
+        run {
+            val pill = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .92f)
+            val inkOn = MaterialTheme.colorScheme.onSurface
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(pill).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = inkOn)
+                }
+                Spacer(Modifier.weight(1f))
+                if (repo != null) Row(Modifier.height(48.dp).clip(CircleShape).background(pill).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { repo.undo(note.id) }, enabled = repo.canUndo(note.id)) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo", tint = inkOn.copy(alpha = if (repo.canUndo(note.id)) 1f else .38f)) }
+                    IconButton(onClick = { repo.redo(note.id) }, enabled = repo.canRedo(note.id)) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo", tint = inkOn.copy(alpha = if (repo.canRedo(note.id)) 1f else .38f)) }
+                }
+            }
+        }
 
         // M3 Expressive floating toolbar: the main action is wide and labelled, the rest are icons
         val ctx = LocalContext.current
@@ -607,23 +602,6 @@ fun NotePage(
             confirmButton = { TextButton(onClick = { askDelete = false; onDelete() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancel") } },
         )
-    }
-    Row(
-        Modifier.fillMaxWidth().height(56.dp).graphicsLayer { alpha = frameA }.padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val on = MaterialTheme.colorScheme.onSurfaceVariant
-        if (repo != null) {
-            IconButton(onClick = { repo.undo(note.id) }, enabled = repo.canUndo(note.id)) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo", tint = on.copy(alpha = if (repo.canUndo(note.id)) 1f else .38f)) }
-            IconButton(onClick = { repo.redo(note.id) }, enabled = repo.canRedo(note.id)) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo", tint = on.copy(alpha = if (repo.canRedo(note.id)) 1f else .38f)) }
-        }
-        Spacer(Modifier.weight(1f))
-        note.tags.firstOrNull()?.let { t ->
-            Text(
-                "#$t", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondaryContainer).clickable { onTag(t) }.padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
     }
     }
     }

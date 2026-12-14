@@ -204,7 +204,7 @@ fun ScribbleText(
                 if (redacted != null) {
                     val seg = text.substring(l.getLineStart(i).coerceAtMost(text.length), l.getLineEnd(i, visibleEnd = true).coerceAtMost(text.length)).trimEnd()
                     if (seg.isBlank()) continue
-                    val res = tm.measure(seg, style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent.copy(alpha = .8f), background = Color.Unspecified, textDecoration = null))
+                    val res = tm.measure(seg, style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent, background = Color.Unspecified, textDecoration = null))
                     val w = res.size.width.toFloat().coerceAtLeast(1f)
                     val lh0 = bt - tp
                     val x0r = lf - lh0 * .1f
@@ -226,4 +226,42 @@ fun ScribbleText(
             }
         },
     )
+}
+
+/**
+ * Struck-through words in a plain note: the same Redacted Script scribbles as a ticked checklist item, laid over each line a "s" span
+ * runs across and stretched to the width of its words, in full strength. Called from a draw modifier in front of the text.
+ */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.redactRuns(
+    l: TextLayoutResult, spans: List<Span>, tm: androidx.compose.ui.text.TextMeasurer, style: TextStyle,
+    family: androidx.compose.ui.text.font.FontFamily, color: Color,
+) {
+    val text = l.layoutInput.text.text
+    val len = text.length
+    val face = style.copy(
+        fontFamily = family, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = color,
+        background = Color.Unspecified, textDecoration = null, textIndent = null,
+    )
+    for (sp in spans) {
+        if (sp.c != "s") continue
+        val a0 = sp.s.coerceIn(0, len); val b0 = sp.e.coerceIn(a0, len)
+        var i = a0
+        while (i < b0) {
+            val line = l.getLineForOffset(i)
+            var end = minOf(b0, l.getLineEnd(line, visibleEnd = true).coerceAtLeast(i + 1))
+            while (end > i && text[end - 1].isWhitespace()) end--
+            if (end > i) {
+                val left = l.getBoundingBox(i).left; val right = l.getBoundingBox(end - 1).right
+                val lt = l.getLineTop(line); val lb = l.getLineBottom(line)
+                if (right - left > 4f) {
+                    val res = tm.measure(text.substring(i, end), face)
+                    val w = res.size.width.toFloat().coerceAtLeast(1f)
+                    scale(scaleX = (right - left) / w, scaleY = 1f, pivot = Offset(left, lt)) {
+                        drawText(res, topLeft = Offset(left, lt + (lb - lt - res.size.height) / 2f))
+                    }
+                }
+            }
+            i = maxOf(end, minOf(b0, l.getLineEnd(line, visibleEnd = true).coerceAtLeast(i + 1)))
+        }
+    }
 }
