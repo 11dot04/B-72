@@ -185,7 +185,8 @@ fun InlineBody(
         }
     }
     val pill = MaterialTheme.colorScheme.tertiary.copy(alpha = .26f)
-    val redactF = remember { resFamily(ctxHand, "redactedscriptbold") ?: resFamily(ctxHand, "redactedscript") }
+    val redactF = remember { resFamily(ctxHand, "redactedscript") ?: resFamily(ctxHand, "redactedscriptbold") }
+    val strikeInk = MaterialTheme.colorScheme.tertiary
     Box(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(bottom = 12.dp).then(
             if (!numbered) Modifier else Modifier.drawBehind {
@@ -242,7 +243,7 @@ fun InlineBody(
             drawContent()
             // struck-through words: Redacted Script scribbled over them, in full strength
             val l = lay
-            if (l != null && redactF != null && st.spans.any { it.c == "s" }) redactRuns(l, st.spans, tm, style, redactF, pal.fg)
+            if (l != null && redactF != null && st.spans.any { it.c == "s" }) redactRuns(l, st.spans, tm, style, redactF, strikeInk)
         },
     ) {
         if (!editing && links && st.tv.text.isNotEmpty()) {

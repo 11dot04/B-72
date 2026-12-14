@@ -185,11 +185,11 @@ fun ScribbleText(
     // a struck-off line is scribbled over in Redacted Script, a face whose letters are scribbles, laid over the words (which stay readable beneath)
     // when the build has it; else the pen strokes below are drawn
     val ctxR = androidx.compose.ui.platform.LocalContext.current
-    val redacted = remember { resFamily(ctxR, "redactedscriptbold") ?: resFamily(ctxR, "redactedscript") }
+    val redacted = remember { resFamily(ctxR, "redactedscript") ?: resFamily(ctxR, "redactedscriptbold") }
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
     val pen = PENS[((seed % PENS.size) + PENS.size) % PENS.size]
     BasicText(
-        text, style = style.copy(color = if (done) color.copy(alpha = if (redacted != null) .55f else .6f) else color), maxLines = maxLines,
+        text, style = style.copy(color = if (done) color.copy(alpha = if (redacted != null) 1f else .6f) else color), maxLines = maxLines,
         overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
         modifier = modifier.drawWithContent {
             drawContent()
@@ -204,7 +204,7 @@ fun ScribbleText(
                 if (redacted != null) {
                     val seg = text.substring(l.getLineStart(i).coerceAtMost(text.length), l.getLineEnd(i, visibleEnd = true).coerceAtMost(text.length)).trimEnd()
                     if (seg.isBlank()) continue
-                    val res = tm.measure(seg, style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = accent, background = Color.Unspecified, textDecoration = null))
+                    val res = tm.measure(seg, style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, color = accent, background = Color.Unspecified, textDecoration = null))
                     val w = res.size.width.toFloat().coerceAtLeast(1f)
                     val lh0 = bt - tp
                     val x0r = lf - lh0 * .1f
@@ -239,7 +239,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.redactRuns(
     val text = l.layoutInput.text.text
     val len = text.length
     val face = style.copy(
-        fontFamily = family, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = color,
+        fontFamily = family, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, color = color,
         background = Color.Unspecified, textDecoration = null, textIndent = null,
     )
     for (sp in spans) {
