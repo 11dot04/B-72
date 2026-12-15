@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/icon/ic.jpeg" alt="Icon">
+</p>
+
 # B-72
 
 **One app for notes, bookmarks, drawings and collections, kept privately on your Android phone.**
