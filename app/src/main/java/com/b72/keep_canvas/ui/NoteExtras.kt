@@ -296,8 +296,9 @@ fun RelatedMosaic(from: String, related: List<Note>, pal: NotePalette, onOpen: (
             state = androidx.compose.material3.carousel.rememberCarouselState { related.size },
             itemWidth = 160.dp,
             itemSpacing = 10.dp,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-            modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(196.dp),
+            // the inset is on the carousel itself, not its contentPadding: the carousel leaves the end padding out of how far it can scroll,
+            // which is what left the last card stuck partly out of the panel
+            modifier = Modifier.padding(top = 16.dp).padding(horizontal = 16.dp).fillMaxWidth().height(196.dp),
         ) { i ->
             RelatedTile(from, related[i], ink, onOpen, Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp)))
         }
