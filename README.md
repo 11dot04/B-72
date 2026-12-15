@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/icon/ic.jpeg" alt="Icon">
+  <img src="docs/icon/ic.jpeg" width="40%" alt="Icon">
 </p>
 
 # B-72
@@ -16,8 +16,6 @@
 B-72 keeps things in the shape they arrived in. A thought is a note. A recipe is a card with its photo. A film, a book or a song is a card with its cover and details. A link is a bookmark that shows what it points to. A sketch stays editable. A photo of an object becomes a sticker you can place on a board. There is no account to create, and nothing leaves the phone unless you choose to send it.
 
 It is a native Android app built with Jetpack Compose and Material 3 Expressive: flexible type, springy shapes and motion, and colours that follow your wallpaper and the photos you save.
-
-<!-- Screenshots: add docs/screens/home.png, docs/screens/note.png, docs/screens/canvas.png and show them here. -->
 
 ## Who it is for
 
