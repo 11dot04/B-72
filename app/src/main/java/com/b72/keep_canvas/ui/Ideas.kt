@@ -81,7 +81,7 @@ fun IdeasStrip(ideas: List<Idea>, fg: Color, onAdd: (Idea) -> Unit, onDismiss: (
             itemSpacing = 12.dp,
             modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(268.dp),
         ) { n ->
-            val info = carouselItemInfo
+            val info = carouselItemDrawInfo
             IdeaCard(n, ideas[n], onAdd, onDismiss, Modifier.fillMaxSize().maskClip(RoundedCornerShape(28.dp))) {
                 (info.maskRect.width / info.size.coerceAtLeast(1f)).coerceIn(0f, 1f)
             }
