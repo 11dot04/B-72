@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.blur.BlurStop
 import androidx.compose.material.icons.rounded.ArrowOutward
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -1093,7 +1094,7 @@ private fun RailLayout(
             val scrim = (w / 272.dp).coerceIn(0f, 1f)
             if (scrim > 0f) Box(
                 Modifier.fillMaxSize().graphicsLayer { alpha = scrim }.background(Color.Black.copy(alpha = .4f))
-                    .pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures { onDismiss() } },
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } },
             )
             // the rail slides in from the left edge, over the page
             val railShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)

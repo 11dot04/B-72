@@ -254,7 +254,7 @@ fun NotePage(
     Box(Modifier.matchParentSize().graphicsLayer { alpha = frameA }.background(frame))
     Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
     Spacer(Modifier.height(6.dp))
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().container(shared, "card-${note.id}", 28.dp, reveal = true).clip(RoundedCornerShape(28.dp)).background(pal.bg)) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().container(shared, "card-${note.id}", 36.dp, reveal = true).clip(RoundedCornerShape(36.dp)).background(pal.bg)) {
         val w = maxWidth - 32.dp
         val wPx = with(density) { w.toPx() }
         val lay = if (title.isNotEmpty()) rememberTitleLay(title, wPx, note.id, style = note.layout) else null
@@ -473,10 +473,10 @@ fun NotePage(
 
         // floating pills instead of a top bar: back on the left, undo and redo on the right; the title scrolls away under them
         run {
-            // in the accent colour, so they read as controls over any page; each icon sits at the centre of its end's arc, with no padding to push it off
+            // in the accent colour; the card's corners have a 36dp radius and the buttons 24dp, so with a 12dp inset each is concentric with the corner it sits in, an even gap all round the arc
             val pill = MaterialTheme.colorScheme.tertiaryContainer
             val inkOn = MaterialTheme.colorScheme.onTertiaryContainer
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(pill).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = inkOn)
                 }

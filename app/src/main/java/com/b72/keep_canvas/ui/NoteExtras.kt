@@ -42,6 +42,9 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Notes
@@ -373,7 +376,7 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
     val words = note.blocks.sumOf { it.wordCount() }
     val items = note.blocks.filter { it.kind == Kind.Checklist }.flatMap { it.checkItems }
     val facts = buildList {
-        if (words > 0) add("$words words")
+        if (words > 0) add("$words word${if (words == 1) "" else "s"}")
         note.photos.size.takeIf { it > 0 }?.let { add("$it photo${if (it == 1) "" else "s"}") }
         if (items.isNotEmpty()) add("${items.count { it.startsWith("x ") }} of ${items.size} done")
     }
@@ -399,22 +402,12 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
         }))
         if (onRead != null) add(Triple(Icons.Rounded.AutoAwesome, "Summarise and tag this note", { onDismiss(); onRead(); android.widget.Toast.makeText(ctx, "Reading the note…", android.widget.Toast.LENGTH_SHORT).show() }))
         if (onParts != null) add(Triple(Icons.Rounded.Layers, "Remove parts of this note", { onDismiss(); onParts() }))
-        for (pr in moveTo) add(Triple(Icons.Rounded.Inventory2, "Move to ${pr.name}", { onDismiss(); onMove(pr.id) }))
+        for (pr in moveTo) add(Triple(Icons.Rounded.SwitchAccount, "Move to ${pr.name}", { onDismiss(); onMove(pr.id) }))
         for (t in note.tags) add(Triple(Icons.Rounded.Dashboard, "Open the $t canvas", { onDismiss(); onTag(t) }))
     }
     val groups = if (acts.isEmpty()) 2 else 3
     DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
-        // the common actions as bare icons in one row, the way Chrome's menu does it; the long ones stay below as text
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groups)) {
-            Row(Modifier.widthIn(min = 280.dp).fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onDismiss(); onShare() }) { Icon(Icons.Rounded.Share, "Share as text") }
-                if (onStyle != null) IconButton(onClick = { onDismiss(); onStyle() }) { Icon(Icons.Rounded.ViewAgenda, "Style") }
-                if (onArchive != null) IconButton(onClick = { onDismiss(); onArchive() }) { Icon(Icons.Rounded.Inventory2, "Archive") }
-                IconButton(onClick = { onDismiss(); onDelete() }) { Icon(Icons.Rounded.DeleteOutline, "Delete note", tint = cs.error) }
-            }
-        }
-        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, groups)) {
             MenuLabel("About this note")
             HorizontalDivider(Modifier.padding(MenuDefaults.HorizontalDividerPadding))
             Column(Modifier.widthIn(min = 280.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -431,6 +424,22 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
                         }
                     }
                 }
+            }
+        }
+        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+        // the common actions as bare icons, each in its own container, the way Chrome's menu does it: share is the pill, the rest circles; delete's container is red
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, groups)) {
+            @Composable fun Tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, wide: Boolean = false, container: Color = cs.surfaceContainerHighest, go: () -> Unit) {
+                Box(
+                    Modifier.height(52.dp).then(if (wide) Modifier.width(96.dp) else Modifier.width(52.dp)).clip(CircleShape).background(container).clickable(onClickLabel = label, onClick = go),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon, label, tint = cs.onSurface) }
+            }
+            Row(Modifier.widthIn(min = 280.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Tile(Icons.Rounded.Share, "Share as text", wide = true) { onDismiss(); onShare() }
+                if (onStyle != null) Tile(Icons.Rounded.Palette, "Colour and title style") { onDismiss(); onStyle() }
+                if (onArchive != null) Tile(Icons.Rounded.Archive, "Archive") { onDismiss(); onArchive() }
+                Tile(Icons.Rounded.DeleteOutline, "Delete note", container = cs.errorContainer) { onDismiss(); onDelete() }
             }
         }
         if (acts.isNotEmpty()) {
