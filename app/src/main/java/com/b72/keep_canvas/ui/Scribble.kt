@@ -204,14 +204,18 @@ fun ScribbleText(
                 if (redacted != null) {
                     val seg = text.substring(l.getLineStart(i).coerceAtMost(text.length), l.getLineEnd(i, visibleEnd = true).coerceAtMost(text.length)).trimEnd()
                     if (seg.isBlank()) continue
-                    val res = tm.measure(seg, style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, color = accent, background = Color.Unspecified, textDecoration = null))
-                    val w = res.size.width.toFloat().coerceAtLeast(1f)
                     val lh0 = bt - tp
+                    // Redacted Script comes in Regular (too thin) and Bold (too thick): Regular with a hairline stroke of its own colour sits between
+                    val face = style.copy(fontFamily = redacted, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal, color = accent, background = Color.Unspecified, textDecoration = null)
+                    val res = tm.measure(seg, face)
+                    val resS = tm.measure(seg, face.copy(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = lh0 * STRIKE_THICKEN)))
+                    val w = res.size.width.toFloat().coerceAtLeast(1f)
                     val x0r = lf - lh0 * .1f
                     // the scribbles are stretched to the width the words really take, and the pen reaches them left to right
                     clipRect(left = x0r, top = tp - lh0, right = x0r + (rt - lf + lh0 * .2f) * lp, bottom = bt + lh0) {
                         scale(scaleX = (rt - lf) / w, scaleY = 1f, pivot = Offset(lf, tp)) {
                             drawText(res, topLeft = Offset(lf, tp + (lh0 - res.size.height) / 2f))
+                            drawText(resS, topLeft = Offset(lf, tp + (lh0 - res.size.height) / 2f))
                         }
                     }
                     continue
@@ -227,6 +231,9 @@ fun ScribbleText(
         },
     )
 }
+
+/** How much heavier than Regular the strike is drawn: the stroke width as a share of the line height (0 = Regular, about .05 = near Bold). */
+private const val STRIKE_THICKEN = .03f
 
 /**
  * Struck-through words in a plain note: the same Redacted Script scribbles as a ticked checklist item, laid over each line a "s" span
@@ -255,9 +262,11 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.redactRuns(
                 val lt = l.getLineTop(line); val lb = l.getLineBottom(line)
                 if (right - left > 4f) {
                     val res = tm.measure(text.substring(i, end), face)
+                    val resS = tm.measure(text.substring(i, end), face.copy(drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = (lb - lt) * STRIKE_THICKEN)))
                     val w = res.size.width.toFloat().coerceAtLeast(1f)
                     scale(scaleX = (right - left) / w, scaleY = 1f, pivot = Offset(left, lt)) {
                         drawText(res, topLeft = Offset(left, lt + (lb - lt - res.size.height) / 2f))
+                        drawText(resS, topLeft = Offset(left, lt + (lb - lt - res.size.height) / 2f))
                     }
                 }
             }

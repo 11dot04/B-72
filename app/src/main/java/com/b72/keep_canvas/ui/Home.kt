@@ -51,6 +51,7 @@ import com.b72.keep_canvas.data.trip
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
@@ -313,7 +314,7 @@ fun HomeScreen(repo: Repo, loaded: Loaded?, grid: LazyStaggeredGridState, shared
   BackHandler(railOpen && !settings) { railOpen = false }
   BackHandler(settings) { page = null }
   RailLayout(
-    open = railOpen, repo = repo, onSwitchProfile = { railOpen = false; onSwitchProfile(it) }, onNewProfile = { n, h, k -> railOpen = false; onNewProfile(n, h, k) }, onDeleteProfile = { railOpen = false; onDeleteProfile(it) }, tab = tab, onTab = { railOpen = false; if (it != tab) onTab(it) }, onSettings = { p -> railOpen = false; page = p },
+    open = railOpen, repo = repo, onSwitchProfile = { railOpen = false; onSwitchProfile(it) }, onNewProfile = { n, h, k -> railOpen = false; onNewProfile(n, h, k) }, onDeleteProfile = { railOpen = false; onDeleteProfile(it) }, tab = tab, onTab = { railOpen = false; if (it != tab) onTab(it) }, onSettings = { p -> railOpen = false; page = p }, onDismiss = { railOpen = false },
     settings = settings, onCloseSettings = { page = null },
     settingsPage = { if (page == "stats") StatsPage(loaded?.library?.notes.orEmpty()) else AppDrawer(repo, jump = page.takeIf { it != "settings" }) { page = null } },
   ) {
@@ -893,8 +894,8 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
             }
             var saveShots by UiPrefs.saveShots
             Group("On this phone", listOf(
-                Entry("Assistant", Icons.Rounded.AutoAwesome) { assistant = true },
-                Entry("Connected apps", Icons.Rounded.Extension) { services = true },
+                Entry("Assistant", Icons.Rounded.AutoAwesome, keepOpen = true) { assistant = true },
+                Entry("Connected apps", Icons.Rounded.Extension, keepOpen = true) { services = true },
                 Entry("Weekly digest", Icons.Rounded.Notifications, digestOn, keepOpen = true) { digestOn = !digestOn; com.b72.keep_canvas.data.Digest.setEnabled(ctx, digestOn); say(if (digestOn) "Sunday digest on" else "Sunday digest off") },
                 Entry("Keep artifact photos in the gallery", Icons.Rounded.PhotoLibrary, saveShots == 1, keepOpen = true) { saveShots = 1 - saveShots },
                 Entry("Clear unused photos", Icons.Rounded.CleaningServices) { scope.launch { val b = repo.cleanOrphans(); say(if (b > 0) "Freed ${"%.1f".format(b / 1_048_576.0)} MB" else "Nothing to clear") } },
@@ -924,11 +925,11 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
                     val on = !lockOn
                     if (com.b72.keep_canvas.data.AppLock.set(ctx, on)) { lockOn = on; say(if (on) "The app will ask for your PIN, pattern or fingerprint" else "App lock off") } else say("Set a screen lock on the phone first")
                 },
-                Entry("Archive & trash", Icons.Rounded.Archive) { trash = true },
+                Entry("Archive & trash", Icons.Rounded.Archive, keepOpen = true) { trash = true },
             ))
             Group("Backup and import", listOf(
-                Entry(com.b72.keep_canvas.data.Updater.available?.let { "Update available: ${it.tag}" } ?: "Check for updates", Icons.Rounded.SystemUpdate) { updating = true },
-                Entry("Backup and restore", Icons.Rounded.CloudUpload) { drive = true },
+                Entry(com.b72.keep_canvas.data.Updater.available?.let { "Update available: ${it.tag}" } ?: "Check for updates", Icons.Rounded.SystemUpdate, keepOpen = true) { updating = true },
+                Entry("Backup and restore", Icons.Rounded.CloudUpload, keepOpen = true) { drive = true },
                 Entry("Import markdown or text files", Icons.Rounded.Notes, keepOpen = true) { md.launch(arrayOf("*/*")) },
                 Entry("Import from Google Keep", Icons.Rounded.Notes, keepOpen = true) { keep.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) },
             ))
@@ -1070,13 +1071,13 @@ private fun MatchPrompt(m: com.b72.keep_canvas.data.Match, onWrite: () -> Unit, 
 
 
 /**
- * The expanded navigation rail. It sits beside the content in a Row rather than over it, so opening it squeezes the tiles to the side
- * instead of dimming them. Settings opens as its own page over everything.
+ * The expanded navigation rail. It slides in over the notes as a rounded panel with a scrim behind it; the page underneath keeps its place.
+ * Settings opens as its own page over everything.
  */
 @Composable
 private fun RailLayout(
     open: Boolean, repo: Repo, onSwitchProfile: (String) -> Unit, onNewProfile: (String, Int, String) -> Unit, onDeleteProfile: (String) -> Unit, tab: Int, onTab: (Int) -> Unit, onSettings: (String) -> Unit,
-    settings: Boolean, onCloseSettings: () -> Unit, settingsPage: @Composable () -> Unit,
+    settings: Boolean, onCloseSettings: () -> Unit, settingsPage: @Composable () -> Unit, onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1087,9 +1088,17 @@ private fun RailLayout(
     Box(Modifier.fillMaxSize()) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
             val full = maxWidth
-            // the rail slides in from the left edge; the page keeps its full width and is pushed aside, so nothing in it is laid out again
+            Box(Modifier.requiredWidth(full).fillMaxHeight()) { content() }
+            // a scrim that fades in with the rail; tapping it closes the rail
+            val scrim = (w / 272.dp).coerceIn(0f, 1f)
+            if (scrim > 0f) Box(
+                Modifier.fillMaxSize().graphicsLayer { alpha = scrim }.background(Color.Black.copy(alpha = .4f))
+                    .pointerInput(Unit) { androidx.compose.foundation.gestures.detectTapGestures { onDismiss() } },
+            )
+            // the rail slides in from the left edge, over the page
+            val railShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
             Box(Modifier.requiredWidth(272.dp).fillMaxHeight().offset(x = w - 272.dp)) {
-                Column(Modifier.requiredWidth(272.dp).fillMaxHeight().background(cs.surface).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp).padding(bottom = 84.dp)) {
+                Column(Modifier.requiredWidth(272.dp).fillMaxHeight().shadow(if (open) 12.dp else 0.dp, railShape).clip(railShape).background(cs.surfaceContainerLow).statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp).padding(bottom = 84.dp)) {
                     Text("B-72", style = flexStyle(32.sp, wght = 760, rond = 40f, lh = 1f), color = cs.onSurface, modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 16.dp))
                     ProfileSwitcher(repo, onSwitchProfile, onNewProfile, onDeleteProfile)
                     Spacer(Modifier.height(12.dp))
@@ -1118,7 +1127,6 @@ private fun RailLayout(
                     }
                 }
             }
-            Box(Modifier.requiredWidth(full).fillMaxHeight().offset(x = w)) { content() }
         }
         AnimatedVisibility(settings, enter = fadeIn(tween(220)) + slideInHorizontally(tween(380, easing = androidx.compose.animation.core.CubicBezierEasing(.05f, .7f, .1f, 1f))) { it / 6 }, exit = fadeOut(tween(160))) {
             Box(Modifier.fillMaxSize()) {

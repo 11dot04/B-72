@@ -100,6 +100,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -472,14 +473,15 @@ fun NotePage(
 
         // floating pills instead of a top bar: back on the left, undo and redo on the right; the title scrolls away under them
         run {
-            val pill = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .92f)
-            val inkOn = MaterialTheme.colorScheme.onSurface
+            // in the accent colour, so they read as controls over any page; each icon sits at the centre of its end's arc, with no padding to push it off
+            val pill = MaterialTheme.colorScheme.tertiaryContainer
+            val inkOn = MaterialTheme.colorScheme.onTertiaryContainer
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(pill).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = inkOn)
                 }
                 Spacer(Modifier.weight(1f))
-                if (repo != null) Row(Modifier.height(48.dp).clip(CircleShape).background(pill).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (repo != null) Row(Modifier.height(48.dp).clip(CircleShape).background(pill), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { repo.undo(note.id) }, enabled = repo.canUndo(note.id)) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo", tint = inkOn.copy(alpha = if (repo.canUndo(note.id)) 1f else .38f)) }
                     IconButton(onClick = { repo.redo(note.id) }, enabled = repo.canRedo(note.id)) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo", tint = inkOn.copy(alpha = if (repo.canRedo(note.id)) 1f else .38f)) }
                 }
@@ -523,7 +525,8 @@ fun NotePage(
                 toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 toolbarContentColor = MaterialTheme.colorScheme.onSurface,
             ),
-            modifier = Modifier.container(SharedCtx(shared.st, this), "add", 28.dp, full = false),
+            // lifted off the page by a shadow, so it never merges with a panel of the same tone behind it
+            modifier = Modifier.shadow(10.dp, CircleShape).container(SharedCtx(shared.st, this), "add", 28.dp, full = false),
             leadingContent = {
                 IconButton(onClick = onStar) { Icon(if (note.starred) Icons.Rounded.Star else Icons.Rounded.StarOutline, if (note.starred) "Remove star" else "Star this note") }
                 IconButton(onClick = { pickDate = true }) { Icon(Icons.Rounded.NotificationAdd, "Remind me about this note") }
