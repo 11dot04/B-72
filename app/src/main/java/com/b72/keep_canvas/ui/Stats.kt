@@ -25,6 +25,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -154,66 +161,103 @@ fun StatsPage(notes: List<Note>) {
         }
     }
 
-    // pill-shaped columns: the chosen one (the tallest to begin with) takes the primary colour and shows its value above it
-    @Composable fun Pills(values: List<Pair<String, Int>>, height: Dp) {
+    // a smooth line through the months; markers sit on it, and the chosen one becomes a slowly turning scalloped mark carrying its value
+    @Composable fun Trend(values: List<Pair<String, Int>>, plotH: Dp) {
         val top = (values.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+        val n = values.size
         var sel by remember(values) { mutableIntStateOf(values.indexOfFirst { it.second == top }.coerceAtLeast(0)) }
-        Row(Modifier.fillMaxWidth().height(height + 58.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        val grow = rise(1f)
+        val lineColor = cs.primary
+        val plotTop = 58.dp
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().height(plotTop + plotH + 34.dp).pointerInput(n) {
+                detectTapGestures { o -> sel = (o.x / size.width * n).toInt().coerceIn(0, n - 1) }
+            },
+        ) {
+            val slot = maxWidth / n
+            fun cy(v: Int): Dp = plotTop + plotH * (1f - v.toFloat() / top * grow)
+            Canvas(Modifier.fillMaxSize()) {
+                val path = Path()
+                values.forEachIndexed { i, (_, v) ->
+                    val x = (slot * (i + .5f)).toPx()
+                    val y = cy(v).toPx()
+                    if (i == 0) path.moveTo(x, y) else {
+                        val px = (slot * (i - .5f)).toPx()
+                        val py = cy(values[i - 1].second).toPx()
+                        val mx = (px + x) / 2
+                        path.cubicTo(mx, py, mx, y, x, y)
+                    }
+                }
+                drawPath(path, lineColor, style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
             values.forEachIndexed { i, (name, v) ->
                 val on = i == sel
-                val h = rise(v.toFloat() / top)
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).clickable { sel = i },
-                    verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) { if (on) Text("$v", style = label, color = cs.primary) }
+                val r = if (on) 17.dp else 6.dp
+                val cx = slot * (i + .5f)
+                val turn by animateFloatAsState(if (on) 90f else 0f, MaterialTheme.motionScheme.slowSpatialSpec<Float>(), label = "turn")
+                Box(Modifier.offset(x = cx - r, y = cy(v) - r).size(r * 2), contentAlignment = Alignment.Center) {
                     Box(
-                        Modifier.fillMaxWidth().height((height * h).coerceAtLeast(14.dp)).clip(RoundedCornerShape(50))
-                            .background(if (on) cs.primary else cs.secondaryContainer),
+                        Modifier.fillMaxSize().graphicsLayer { rotationZ = turn }
+                            .clip(if (on) MaterialShapes.Cookie9Sided.toShape() else CircleShape)
+                            .background(cs.primary),
                     )
-                    Box(
-                        Modifier.padding(top = 8.dp).size(26.dp).clip(CircleShape).background(if (on) cs.primaryContainer else Color.Transparent),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(name, style = label, color = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant, textAlign = TextAlign.Center) }
+                    if (on) Text("$v", style = flexStyle(15.sp, wght = 760, wdth = 90f, lh = 1f), color = cs.onPrimary)
+                }
+                Box(
+                    Modifier.align(Alignment.BottomStart).offset(x = cx - 15.dp).size(30.dp)
+                        .clip(CircleShape).background(if (on) cs.tertiaryContainer else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) { Text(name, style = label, color = if (on) cs.onTertiaryContainer else cs.onSurfaceVariant, textAlign = TextAlign.Center) }
+            }
+        }
+    }
+
+    // seven marks in a row: each grows with its day's count, and the chosen day is the one that takes the scalloped shape
+    @Composable fun Dots(values: List<Pair<String, Int>>, biggest: Dp) {
+        val top = (values.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
+        var sel by remember(values) { mutableIntStateOf(values.indexOfFirst { it.second == top }.coerceAtLeast(0)) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            values.forEachIndexed { i, (name, v) ->
+                val on = i == sel
+                val grow = rise(v.toFloat() / top)
+                val size = 20.dp + (biggest - 20.dp) * grow
+                val turn by animateFloatAsState(if (on) 60f else 0f, MaterialTheme.motionScheme.slowSpatialSpec<Float>(), label = "turn")
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable { sel = i },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(Modifier.height(biggest), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(size).graphicsLayer { rotationZ = turn }
+                                .clip(if (on) MaterialShapes.Cookie9Sided.toShape() else CircleShape)
+                                .background(if (on) cs.tertiary else cs.secondaryContainer),
+                        )
+                        if (on) Text("$v", style = flexStyle(20.sp, wght = 760, wdth = 90f, lh = 1f), color = cs.onTertiary)
+                    }
+                    Text(name, style = label, color = if (on) cs.tertiary else cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
                 }
             }
         }
     }
 
-    // a ring of what the notes hold, in round-capped arcs with gaps between them
-    @Composable fun Ring(parts: List<Pair<String, Int>>, colors: List<Color>, centre: String) {
-        val total = parts.sumOf { it.second }.coerceAtLeast(1)
-        val grow = rise(1f)
-        Box(Modifier.size(150.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val w = 22.dp.toPx()
-                val inset = w / 2
-                var from = -90f
-                val gap = 7f
-                parts.forEachIndexed { i, (_, v) ->
-                    val sweep = (360f * v / total * grow - gap).coerceAtLeast(.5f)
-                    drawArc(colors[i % colors.size], from + gap / 2, sweep, false, Offset(inset, inset), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
-                    from += 360f * v / total * grow
-                }
-            }
-            Text(centre, style = flexStyle(30.sp, wght = 740, wdth = 90f, lh = 1f), color = ink)
-        }
-    }
-
-    // one row of a ranked list: name and count, then a thick rounded bar (the leader's is wavy)
-    @Composable fun Ranked(rows: List<Pair<String, Int>>, accent: Color, accentSoft: Color) {
+    // ranked pills: the name sits inside the bar and its count rides in a round badge at the tip; each row takes the next accent role
+    @Composable fun Bars(rows: List<Pair<String, Int>>, fills: List<Pair<Color, Color>>) {
         val top = (rows.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEachIndexed { i, (name, v) ->
                 val f = rise(v.toFloat() / top)
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Text(name, style = MaterialTheme.typography.titleMedium, color = ink, modifier = Modifier.weight(1f))
-                        Text("$v", style = flexStyle(22.sp, wght = 680, wdth = 90f, lh = 1f), color = if (i == 0) accent else ink)
-                    }
-                    if (i == 0) LinearWavyProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = accent, trackColor = accentSoft)
-                    else Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(accentSoft)) {
-                        Box(Modifier.fillMaxWidth(f.coerceIn(.02f, 1f)).fillMaxHeight().clip(RoundedCornerShape(50)).background(accent.copy(alpha = .85f)))
+                val (bg, on) = fills[i % fills.size]
+                BoxWithConstraints(Modifier.fillMaxWidth().height(52.dp)) {
+                    val grown = maxWidth * f.coerceIn(0f, 1f)
+                    val least = 112.dp
+                    Row(
+                        Modifier.width(if (grown > least) grown else least).fillMaxHeight().clip(CircleShape).background(bg).padding(start = 20.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(name, style = MaterialTheme.typography.titleMedium, color = on, maxLines = 1, modifier = Modifier.weight(1f))
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(on), contentAlignment = Alignment.Center) {
+                            Text("$v", style = flexStyle(18.sp, wght = 740, wdth = 90f, lh = 1f), color = bg)
+                        }
                     }
                 }
             }
@@ -228,8 +272,7 @@ fun StatsPage(notes: List<Note>) {
 
             // the big count in a tile with a cookie-shaped mark behind it, words and photos in two smaller ones
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1.35f).fillMaxHeight().clip(RoundedCornerShape(40.dp)).background(cs.primaryContainer).padding(22.dp)) {
-                    Box(Modifier.align(Alignment.TopEnd).size(84.dp).clip(MaterialShapes.Cookie9Sided.toShape()).background(cs.primary.copy(alpha = .22f)))
+                Box(Modifier.weight(1.35f).fillMaxHeight().clip(RoundedCornerShape(topStart = 48.dp, topEnd = 16.dp, bottomEnd = 48.dp, bottomStart = 16.dp)).background(cs.primaryContainer).padding(22.dp)) {
                     Column(Modifier.align(Alignment.BottomStart)) {
                         Text("%,d".format(t.notes), style = flexStyle(88.sp, wght = 800, wdth = 82f, lh = .9f), color = cs.onPrimaryContainer)
                         Text("NOTES AND LIBRARY ITEMS", style = label, color = cs.onPrimaryContainer.copy(alpha = .78f), modifier = Modifier.padding(top = 6.dp))
@@ -251,31 +294,15 @@ fun StatsPage(notes: List<Note>) {
             Tile(cs.surfaceContainerLow, RoundedCornerShape(32.dp), Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 Column {
                     Text("NOTES MADE, LAST TWELVE MONTHS", style = label, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 10.dp))
-                    Pills(t.months, 110.dp)
+                    Trend(t.months, 96.dp)
                 }
             }
 
+            val accents = listOf(cs.primary to cs.onPrimary, cs.tertiary to cs.onTertiary, cs.secondaryContainer to cs.onSecondaryContainer, cs.primaryContainer to cs.onPrimaryContainer, cs.tertiaryContainer to cs.onTertiaryContainer, cs.secondary to cs.onSecondary)
             Heading("02", "What is in them")
             Tile(cs.surfaceContainerLow, RoundedCornerShape(32.dp), Modifier.fillMaxWidth()) {
                 Column {
-                    val shown = t.kinds.take(4)
-                    val other = t.kinds.drop(4).sumOf { it.second }
-                    val parts = if (other > 0) shown + ("Other" to other) else shown
-                    val ringColors = listOf(cs.primary, cs.tertiary, cs.secondary, cs.primaryContainer, cs.outlineVariant)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Ring(parts, ringColors, "%,d".format(t.kinds.sumOf { it.second }))
-                        Column(Modifier.padding(start = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            parts.forEachIndexed { i, (name, v) ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(12.dp).clip(CircleShape).background(ringColors[i % ringColors.size]))
-                                    Text(name, style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.padding(start = 10.dp).weight(1f, fill = false))
-                                    Text("  $v", style = label, color = cs.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(22.dp))
-                    Ranked(t.kinds, cs.primary, cs.primaryContainer.copy(alpha = .5f))
+                    Bars(t.kinds, accents)
                 }
             }
 
@@ -287,21 +314,20 @@ fun StatsPage(notes: List<Note>) {
                 Column {
                     if (busiest != null && t.weekdays[busiest] > 0) Text(full[busiest], style = flexStyle(40.sp, wght = 700, wdth = 90f, lh = 1f), color = ink)
                     Text("THE DAY MOST NOTES BEGIN ON", style = label, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
-                    Pills(t.weekdays.mapIndexed { i, v -> names[i] to v }, 84.dp)
+                    Dots(t.weekdays.mapIndexed { i, v -> names[i] to v }, 56.dp)
                 }
             }
 
             if (t.topTags.isNotEmpty()) {
                 Heading("04", "Tags")
                 Tile(cs.surfaceContainerLow, RoundedCornerShape(32.dp), Modifier.fillMaxWidth()) {
-                    Ranked(t.topTags.map { "#${it.first}" to it.second }, cs.tertiary, cs.tertiaryContainer.copy(alpha = .5f))
+                    Bars(t.topTags.map { "#${it.first}" to it.second }, accents.drop(1) + accents.take(1))
                 }
             }
             t.longest?.let { (name, w) ->
                 Heading(if (t.topTags.isNotEmpty()) "05" else "04", "The longest")
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(cs.tertiaryContainer).padding(24.dp)) {
-                    Box(Modifier.align(Alignment.TopEnd).size(64.dp).clip(MaterialShapes.Flower.toShape()).background(cs.tertiary.copy(alpha = .22f)))
-                    Column(Modifier.padding(end = 40.dp)) {
+                    Column {
                         Text(name, style = flexStyle(30.sp, wght = 700, wdth = 92f, lh = 1.05f), color = cs.onTertiaryContainer, maxLines = 3)
                         Text("%,d WORDS".format(w), style = label, color = cs.onTertiaryContainer.copy(alpha = .78f), modifier = Modifier.padding(top = 8.dp))
                     }
