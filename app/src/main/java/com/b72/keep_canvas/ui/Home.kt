@@ -829,6 +829,8 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
         }
     }
     var digestOn by remember { mutableStateOf(com.b72.keep_canvas.data.Digest.enabled(ctx)) }
+    // notifications are off by default on Android 13 and up until the app asks; the digest is one the app never asked for
+    val digestPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
     var lockOn by remember { mutableStateOf(com.b72.keep_canvas.data.AppLock.enabled(ctx)) }
     val cs = MaterialTheme.colorScheme
     // one entry: what it is, its icon, and (for a setting that is on or off) its state, shown as a switch
@@ -897,7 +899,16 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
             Group("On this phone", listOf(
                 Entry("Assistant", Icons.Rounded.AutoAwesome, keepOpen = true) { assistant = true },
                 Entry("Connected apps", Icons.Rounded.Extension, keepOpen = true) { services = true },
-                Entry("Weekly digest", Icons.Rounded.Notifications, digestOn, keepOpen = true) { digestOn = !digestOn; com.b72.keep_canvas.data.Digest.setEnabled(ctx, digestOn); say(if (digestOn) "Sunday digest on" else "Sunday digest off") },
+                Entry("Weekly digest", Icons.Rounded.Notifications, digestOn, keepOpen = true) {
+                    digestOn = !digestOn; com.b72.keep_canvas.data.Digest.setEnabled(ctx, digestOn)
+                    if (digestOn && android.os.Build.VERSION.SDK_INT >= 33) digestPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    say(if (digestOn) "Sunday digest on" else "Sunday digest off")
+                },
+                Entry("Send a digest now", Icons.Rounded.Notifications, keepOpen = true) {
+                    if (android.os.Build.VERSION.SDK_INT >= 33) digestPerm.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    val picked = com.b72.keep_canvas.data.Digest.pick(repo.loaded?.library?.notes.orEmpty())
+                    if (picked.isEmpty()) say("Nothing older than two weeks to bring back yet") else { com.b72.keep_canvas.data.Digest.notify(ctx, picked); say("Sent. Look in your notifications") }
+                },
                 Entry("Keep artifact photos in the gallery", Icons.Rounded.PhotoLibrary, saveShots == 1, keepOpen = true) { saveShots = 1 - saveShots },
                 Entry("Clear unused photos", Icons.Rounded.CleaningServices) { scope.launch { val b = repo.cleanOrphans(); say(if (b > 0) "Freed ${"%.1f".format(b / 1_048_576.0)} MB" else "Nothing to clear") } },
             ))

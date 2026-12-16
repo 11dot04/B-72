@@ -167,6 +167,51 @@ fun NotePage(
     onStar: () -> Unit = {}, hideBar: Boolean = false, onColor: (Int) -> Unit = {}, onTitle: (String) -> Unit = {}, onRich: (blockId: String, text: String, spans: String, indent: Boolean) -> Unit = { _, _, _, _ -> }, onLayout: (String) -> Unit = {}, repo: com.b72.keep_canvas.data.Repo? = null, addFirst: String? = null, onAddFirstDone: () -> Unit = {},
     onItems: (blockId: String, items: List<String>) -> Unit = { _, _ -> }, autoFocus: Boolean = false,
 ) {
+    NoteTheme(note) {
+        NotePageBody(
+            note = note,
+            shared = shared,
+            onBack = onBack,
+            onEdit = onEdit,
+            onTag = onTag,
+            onDelete = onDelete,
+            onToggle = onToggle,
+            onSetData = onSetData,
+            onOpenNote = onOpenNote,
+            related = related,
+            onRemind = onRemind,
+            allNotes = allNotes,
+            onAddTag = onAddTag,
+            onRemoveTag = onRemoveTag,
+            onSmart = onSmart,
+            onAppend = onAppend,
+            onInsert = onInsert,
+            onStar = onStar,
+            hideBar = hideBar,
+            onColor = onColor,
+            onTitle = onTitle,
+            onRich = onRich,
+            onLayout = onLayout,
+            repo = repo,
+            addFirst = addFirst,
+            onAddFirstDone = onAddFirstDone,
+            onItems = onItems,
+            autoFocus = autoFocus,
+        )
+    }
+}
+
+@Composable
+private fun NotePageBody(
+    note: Note, shared: SharedCtx, onBack: () -> Unit, onEdit: () -> Unit, onTag: (String) -> Unit = {},
+    onDelete: () -> Unit = {}, onToggle: (blockId: String, index: Int) -> Unit = { _, _ -> },
+    onSetData: (blockId: String, key: String, value: Int) -> Unit = { _, _, _ -> },
+    onOpenNote: (String) -> Unit = {}, related: List<Note> = emptyList(),
+    onRemind: (Long) -> Unit = {}, allNotes: List<Note> = emptyList(), onAddTag: (String) -> Unit = {}, onRemoveTag: (String) -> Unit = {},
+    onSmart: (Boolean) -> Unit = {}, onAppend: (String) -> Unit = {}, onInsert: (String, List<String>) -> Unit = { _, _ -> },
+    onStar: () -> Unit = {}, hideBar: Boolean = false, onColor: (Int) -> Unit = {}, onTitle: (String) -> Unit = {}, onRich: (blockId: String, text: String, spans: String, indent: Boolean) -> Unit = { _, _, _, _ -> }, onLayout: (String) -> Unit = {}, repo: com.b72.keep_canvas.data.Repo? = null, addFirst: String? = null, onAddFirstDone: () -> Unit = {},
+    onItems: (blockId: String, items: List<String>) -> Unit = { _, _ -> }, autoFocus: Boolean = false,
+) {
     val pal = rememberNotePalette(note)
     val allNow by androidx.compose.runtime.rememberUpdatedState(allNotes)
     val atScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -362,11 +407,13 @@ fun NotePage(
                     )
                 } else {
                     Spacer(Modifier.height(20.dp))
+                    // as tall as the photos are on average, so a set of portraits is not cut to landscape and a set of landscapes is not left tall
+                    val carouselH = (260.dp * photos.map { it.aspect }.average().toFloat()).coerceIn(200.dp, 440.dp)
                     HorizontalMultiBrowseCarousel(
                         state = rememberCarouselState { photos.size },
                         preferredItemWidth = 260.dp,
                         itemSpacing = 8.dp,
-                        modifier = Modifier.fillMaxWidth().height(w * .7f).shared(shared, "img-${note.id}"),
+                        modifier = Modifier.fillMaxWidth().height(carouselH).shared(shared, "img-${note.id}"),
                     ) { i ->
                         PhotoImage(photos[i].path!!, 1000, tint, pal.primary, Modifier.fillMaxSize().maskClip(MaterialTheme.shapes.extraLarge).viewable { viewer = i })
                     }

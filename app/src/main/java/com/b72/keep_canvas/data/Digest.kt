@@ -48,7 +48,7 @@ object Digest {
         var next = now.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)).withHour(10).withMinute(0).withSecond(0).withNano(0)
         if (!next.isAfter(now)) next = next.plusWeeks(1)
         val at = next.atZone(zone).toInstant().toEpochMilli()
-        runCatching { ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC, at, pending(ctx)) }
+        runCatching { ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(ctx)) }
     }
 
     fun cancel(ctx: Context) { runCatching { ctx.getSystemService(AlarmManager::class.java).cancel(pending(ctx)) } }
@@ -69,7 +69,7 @@ object Digest {
     fun notify(ctx: Context, notes: List<Note>) {
         if (notes.isEmpty()) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Weekly digest", NotificationManager.IMPORTANCE_LOW))
+        if (nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Weekly digest", NotificationManager.IMPORTANCE_DEFAULT))
         if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val name = { n: Note -> n.title.ifBlank { n.snippet(60) } }
         val open = PendingIntent.getActivity(

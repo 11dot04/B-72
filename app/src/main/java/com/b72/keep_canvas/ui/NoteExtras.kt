@@ -244,11 +244,11 @@ fun TripCard(t: Trip, bg: Color, ink: Color, accent: Color, modifier: Modifier =
 /** The assistant's one-line summary and its suggested tags (tap one to add it). */
 @Composable
 fun AiStrip(note: Note, fg: Color, accent: Color, onAddTag: (String) -> Unit, modifier: Modifier = Modifier, onTitle: ((String) -> Unit)? = null) {
-    val sum = note.summary()
-    val name = if (note.title.isBlank() && onTitle != null) note.blocks.firstNotNullOfOrNull { b -> (b.data["aiTitle"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.takeIf { it.length >= 3 } }.orEmpty() else ""
+    // a title for each photo the assistant read (up to three), so a note of several photos is not named after the first only
+    val names = if (note.title.isBlank() && onTitle != null) note.blocks.mapNotNull { b -> (b.data["aiTitle"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.takeIf { it.length >= 3 } }.distinct().take(3) else emptyList()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val events = androidx.compose.runtime.remember(note.blocks) { com.b72.keep_canvas.data.findEvents(note.blocks.joinToString("\n") { it.tripText() }, note.title) }
-    if (sum.isEmpty() && name.isEmpty() && events.isEmpty()) return
+    if (names.isEmpty() && events.isEmpty()) return
     Column(modifier.fillMaxWidth()) {
         if (events.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
             for (e in events) AssistChip(
@@ -265,8 +265,9 @@ fun AiStrip(note: Note, fg: Color, accent: Color, onAddTag: (String) -> Unit, mo
                 border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = .5f)), colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(labelColor = fg, leadingIconContentColor = fg),
             )
         }
-        if (name.isNotEmpty()) AssistChip(onClick = { onTitle?.invoke(name) }, label = { Text("Title it: $name") }, modifier = Modifier.padding(bottom = 10.dp), border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = .5f)), colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(labelColor = fg, leadingIconContentColor = fg))
-        if (sum.isNotEmpty()) Text(sum, style = TextStyle(fontFamily = Serif, fontSize = 20.sp, lineHeight = 26.sp, fontStyle = FontStyle.Italic, color = fg.copy(alpha = .85f)), modifier = Modifier.padding(bottom = 10.dp))
+        if (names.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+            for (name in names) AssistChip(onClick = { onTitle?.invoke(name) }, label = { Text("Title it: $name", maxLines = 1, overflow = TextOverflow.Ellipsis) }, border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = .5f)), colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(labelColor = fg, leadingIconContentColor = fg)))
+        }
     }
 }
 
@@ -292,21 +293,22 @@ fun RelatedMosaic(from: String, related: List<Note>, pal: NotePalette, onOpen: (
             Text("RELATED", style = head, color = ink)
             Text("NOTES", style = head, color = ink)
         }
-        androidx.compose.material3.carousel.HorizontalUncontainedCarousel(
+        // the contained carousel: cards shrink toward the edges instead of being cut off by them, so the last one always scrolls fully in
+        androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
             state = androidx.compose.material3.carousel.rememberCarouselState { related.size },
-            itemWidth = 160.dp,
+            preferredItemWidth = 168.dp,
             itemSpacing = 10.dp,
-            // the inset is on the carousel itself, not its contentPadding: the carousel leaves the end padding out of how far it can scroll,
-            // which is what left the last card stuck partly out of the panel
-            modifier = Modifier.padding(top = 16.dp).padding(horizontal = 16.dp).fillMaxWidth().height(196.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+            modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(196.dp),
         ) { i ->
-            RelatedTile(from, related[i], ink, onOpen, Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp)))
+            val info = carouselItemDrawInfo
+            RelatedTile(from, related[i], ink, onOpen, Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp))) { info.size / info.maxSize.coerceAtLeast(1f) }
         }
     }
 }
 
 @Composable
-private fun RelatedTile(from: String, r: Note, ink: Color, onOpen: (String) -> Unit, modifier: Modifier) {
+private fun RelatedTile(from: String, r: Note, ink: Color, onOpen: (String) -> Unit, modifier: Modifier, visible: () -> Float = { 1f }) {
     val cs = MaterialTheme.colorScheme
     val path = r.cover?.path
     val ticks = rememberTicks()
@@ -319,7 +321,8 @@ private fun RelatedTile(from: String, r: Note, ink: Color, onOpen: (String) -> U
         if (path != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .7f))))
         val preview = remember(r) { notePreview(r).ifBlank { r.snippet(80) } }
         val tint = if (path != null) Color.White else ink
-        Column(Modifier.align(if (path != null) Alignment.BottomStart else Alignment.TopStart).padding(12.dp)) {
+        // the words fade as the card narrows toward the edge, so a small card is a clean tile, not a squeezed sentence
+        Column(Modifier.align(if (path != null) Alignment.BottomStart else Alignment.TopStart).padding(12.dp).graphicsLayer { alpha = ((visible() - .72f) / .22f).coerceIn(0f, 1f) }) {
             if (r.title.isNotBlank()) Text(r.title, maxLines = if (path != null) 2 else 3, overflow = TextOverflow.Ellipsis, style = flexStyle(17.sp, wght = 700, rond = 40f, lh = 1.05f), color = tint)
             if (preview.isNotBlank() && preview != r.title) Text(
                 preview, maxLines = if (path != null) 2 else 6, overflow = TextOverflow.Ellipsis,

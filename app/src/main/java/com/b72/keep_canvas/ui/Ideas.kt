@@ -73,17 +73,17 @@ fun IdeasStrip(ideas: List<Idea>, fg: Color, onAdd: (Idea) -> Unit, onDismiss: (
     val uri = LocalUriHandler.current
     Column(modifier.fillMaxWidth()) {
         Text("IDEAS", style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, letterSpacing = .8.sp), color = fg.copy(alpha = .65f))
-        // the Material uncontained carousel: cards keep their size, snap one at a time, and the one at the edge is cut by the mask. The words on a
-        // cut card fade out with how much of it is showing, so what peeks in is a clean tinted tile with its shape, never half a sentence
-        androidx.compose.material3.carousel.HorizontalUncontainedCarousel(
+        // the contained carousel: the card in front is full size and the next ones narrow toward the edge, so nothing is cut off. The words on a
+        // narrowed card fade out with how much of its width is left, so what peeks in is a clean tinted tile with its shape, never half a sentence
+        androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
             state = androidx.compose.material3.carousel.rememberCarouselState { ideas.size },
-            itemWidth = 244.dp,
+            preferredItemWidth = 244.dp,
             itemSpacing = 12.dp,
             modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(268.dp),
         ) { n ->
             val info = carouselItemDrawInfo
             IdeaCard(n, ideas[n], onAdd, onDismiss, Modifier.fillMaxSize().maskClip(RoundedCornerShape(28.dp))) {
-                (info.maskRect.width / info.size.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                (info.size / info.maxSize.coerceAtLeast(1f)).coerceIn(0f, 1f)
             }
         }
         Text(if (ideas.any { it.url.isNotBlank() }) "Worked out on your phone. Nothing is searched until you tap Open." else "Worked out on your phone.", style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = .5f), modifier = Modifier.padding(top = 8.dp))
@@ -101,7 +101,7 @@ private fun IdeaCard(n: Int, i: Idea, onAdd: (Idea) -> Unit, onDismiss: (Idea) -
         Box(Modifier.padding(16.dp).size(40.dp).clip(shape).background(ink.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
             Icon(iconFor(i.kind), null, Modifier.size(20.dp), tint = ink)
         }
-        Column(Modifier.fillMaxSize().padding(16.dp).graphicsLayer { alpha = ((visible() - .6f) / .3f).coerceIn(0f, 1f) }) {
+        Column(Modifier.fillMaxSize().padding(16.dp).graphicsLayer { alpha = ((visible() - .72f) / .22f).coerceIn(0f, 1f) }) {
             Row(verticalAlignment = Alignment.Top) {
                 Spacer(Modifier.size(40.dp))
                 Spacer(Modifier.weight(1f))
