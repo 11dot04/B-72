@@ -2,6 +2,7 @@
 
 package com.b72.keep_canvas.ui
 
+import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
@@ -294,7 +295,9 @@ private fun NotePageBody(
     val inset = UiPrefs.noteInset.value == 1
     // outside the card: true black in the dark theme (so the page's own dark colours never melt into it), the surface in the light one;
     // a full-screen page has no frame, so the status bar and the bottom strip take the page's own colour
-    val frame = if (!inset) pal.bg else if (isAppDark()) Color.Black else MaterialTheme.colorScheme.surface
+    // (inside the note's own theme the surface IS the page colour, so a photo note's frame is the page darkened a little instead, to stay a frame)
+    val frame = if (!inset) pal.bg else if (isAppDark()) Color.Black
+        else if (pal.seed != null) androidx.compose.ui.graphics.lerp(pal.bg, MaterialTheme.colorScheme.onSurface, .1f) else MaterialTheme.colorScheme.surface
     val side = if (inset) 8.dp else 0.dp
     val cardR = if (inset) 36.dp else 0.dp
     val frameA by shared.av.transition.animateFloat(transitionSpec = { tween(260) }, label = "frame") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
@@ -523,6 +526,11 @@ private fun NotePageBody(
         }
         }
 
+        // a full-screen page has no frame to hold the words back, so they melt into the page colour at the top and bottom edges instead of being cut off
+        if (!inset) {
+            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(36.dp).background(Brush.verticalGradient(listOf(pal.bg, Color.Transparent))))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(56.dp).background(Brush.verticalGradient(listOf(Color.Transparent, pal.bg))))
+        }
         // floating pills instead of a top bar: back on the left, undo and redo on the right; the title scrolls away under them
         run {
             // in the accent colour; the card's corners have a 36dp radius and the buttons 24dp, so with a 12dp inset each is concentric with the corner it sits in, an even gap all round the arc

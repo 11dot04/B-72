@@ -1,5 +1,13 @@
 package com.b72.keep_canvas.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Box
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -100,30 +108,37 @@ private fun maskOf(ctx: android.content.Context, pkg: String): ImageBitmap? = ru
     bmp.asImageBitmap()
 }.getOrNull()
 
-/** "Open in": the music, book or film apps this phone has, as outlined pills with their own icons in the note's colour. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** "Open in": one long pill with a play icon; it opens a small menu of the music, book or film apps this phone has (one app is opened straight away). */
 @Composable
 fun OpenInRow(b: Block, noteTitle: String, fg: Color, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val targets = remember(b.id, b.title, b.field("url"), b.field("artist"), b.field("author")) { targetsFor(ctx, sitesFor(b, noteTitle)) }
     if (targets.isEmpty()) return
-    Text("OPEN IN", style = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp, letterSpacing = .8.sp), color = fg.copy(alpha = .6f), modifier = modifier.padding(top = 18.dp, bottom = 8.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (t in targets) {
-            val mask = remember(t.pkg) { t.pkg?.let { maskOf(ctx, it) } }
-            Row(
-                Modifier.clip(CircleShape).border(1.dp, fg.copy(alpha = .4f), CircleShape).clickable(onClickLabel = "Open in " + t.label) {
-                    val i = Intent(Intent.ACTION_VIEW, Uri.parse(t.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    t.pkg?.let { i.setPackage(it) }
-                    runCatching { ctx.startActivity(i) }.onFailure { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(t.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-                }.padding(start = 6.dp, end = 14.dp).height(40.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // an adaptive icon's picture sits in the middle two-thirds of its square, so the square is drawn half again larger than the space it takes
-                if (mask != null) Image(mask, null, Modifier.requiredSize(36.dp), colorFilter = ColorFilter.tint(fg, BlendMode.SrcIn))
-                else Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.padding(horizontal = 4.dp).size(18.dp), tint = fg)
-                Spacer(Modifier.width(4.dp))
-                Text(t.label, style = MaterialTheme.typography.labelLarge, color = fg)
+    var open by remember { mutableStateOf(false) }
+    fun launch(t: Target) {
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(t.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        t.pkg?.let { i.setPackage(it) }
+        runCatching { ctx.startActivity(i) }.onFailure { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(t.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    }
+    val cs = MaterialTheme.colorScheme
+    Box(modifier.padding(top = 14.dp)) {
+        Box(
+            Modifier.height(48.dp).width(96.dp).clip(CircleShape).background(cs.secondaryContainer)
+                .clickable(onClickLabel = "Open in an app") { if (targets.size == 1) launch(targets[0]) else open = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.PlayArrow, "Open in an app", tint = cs.onSecondaryContainer) }
+        DropdownMenu(open, { open = false }) {
+            for (t in targets) {
+                val mask = remember(t.pkg) { t.pkg?.let { maskOf(ctx, it) } }
+                DropdownMenuItem(
+                    text = { Text(t.label) },
+                    onClick = { open = false; launch(t) },
+                    leadingIcon = {
+                        // an adaptive icon's picture sits in the middle two-thirds of its square, so the square is drawn half again larger than the space it takes
+                        if (mask != null) Image(mask, null, Modifier.requiredSize(36.dp), colorFilter = ColorFilter.tint(cs.onSurface, BlendMode.SrcIn))
+                        else Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
+                    },
+                )
             }
         }
     }

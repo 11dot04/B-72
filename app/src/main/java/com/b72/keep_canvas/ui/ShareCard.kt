@@ -77,7 +77,7 @@ private const val W = 1080
 private const val H = 1350
 private const val EDGE = 88f
 
-private class CardText(val title: String, val under: String, val quote: String, val coverRatio: Float, val kind: Kind)
+private class CardText(val title: String, val under: String, val quote: String, val coverRatio: Float, val kind: Kind, val at: Long = 0L)
 
 private fun cardText(note: Note, b: Block) = CardText(
     title = b.title.ifBlank { note.title }.ifBlank { "Untitled" },
@@ -86,7 +86,15 @@ private fun cardText(note: Note, b: Block) = CardText(
     // height over width: sleeves are square, posters and jackets upright, food wide
     coverRatio = when (b.kind) { Kind.Book, Kind.Film -> 1.5f; Kind.Recipe -> .75f; else -> 1f },
     kind = b.kind,
+    at = note.id.toLongOrNull()?.div(1000) ?: 0L,
 )
+
+/** "On Dec 16, I read": the day it was saved, and what the person did with it; null for a kind with no such verb. */
+private fun kicker(t: CardText): String? {
+    if (t.at <= 0L) return null
+    val verb = when (t.kind) { Kind.Book -> "read"; Kind.Film -> "watched"; Kind.Track -> "listened to"; Kind.Recipe -> "cooked"; else -> return null }
+    return "On " + java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(java.util.Date(t.at)) + ", I " + verb
+}
 
 private fun decode(path: String?): Bitmap? {
     if (path == null || !File(path).exists()) return null
@@ -301,18 +309,23 @@ private fun paperLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts
         var x = EDGE
         if (art != null) { c.plate(art, RectF(x, foot, x + cw, foot + ch), 10f, 0xFFFFFFFF.toInt(), 22f); x += cw + 40f }
         val room = (W - EDGE - x).toInt()
+        val kick = kicker(t)?.let { block(it.uppercase(), mono(f, 22f, accent), room, 2) }
         val title = block(t.title, sans(f, 46f, 740, ink), room, 3)
         val under = if (t.under.isEmpty()) null else block(t.under.uppercase(), mono(f, 24f, 0x991D1912.toInt()), room, 2)
-        val tall = title.height + (under?.let { it.height + 12 } ?: 0)
+        val head = kick?.let { it.height + 12 } ?: 0
+        val tall = head + title.height + (under?.let { it.height + 12 } ?: 0)
         val y = foot + (ch - tall) / 2f
-        c.put(title, x, y)
-        under?.let { c.put(it, x, y + title.height + 12) }
+        kick?.let { c.put(it, x, y) }
+        c.put(title, x, y + head)
+        under?.let { c.put(it, x, y + head + title.height + 12) }
     } else {
+        val kick = kicker(t)?.let { block(it, serif(f, 52f, accent), full, 1) }
         val title = block(t.title, serif(f, 78f, ink), full, 3)
         val under = if (t.under.isEmpty()) null else block(t.under.uppercase(), mono(f, 28f, 0x991D1912.toInt()), full, 2)
-        val all = (if (art != null) ch + 70f else 0f) + title.height + (under?.let { it.height + 14 } ?: 0)
+        val all = (if (art != null) ch + 70f else 0f) + (kick?.let { it.height + 18 } ?: 0) + title.height + (under?.let { it.height + 14 } ?: 0)
         var y = ((H - all) / 2f).coerceAtLeast(EDGE)
         if (art != null) { c.plate(art, RectF((W - cw) / 2, y, (W + cw) / 2, y + ch), 12f, 0xFFFFFFFF.toInt(), 30f); y += ch + 70f }
+        kick?.let { c.put(it, EDGE, y); y += it.height + 18 }
         c.put(title, EDGE, y)
         under?.let { c.put(it, EDGE, y + title.height + 14) }
     }

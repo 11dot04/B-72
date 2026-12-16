@@ -50,9 +50,10 @@ import com.b72.keep_canvas.ui.board.swatchOf
 /** The part of a song someone loved, set as a card: big italic serif on a colour that belongs to the song. */
 @Composable
 fun LyricsCard(text: String, title: String, artist: String, seed: String, modifier: Modifier = Modifier, onEdit: (() -> Unit)? = null) {
-    val h = (seedOf(seed) % 360).toFloat()
+    val cs = MaterialTheme.colorScheme
     val style = seedOf(seed + "ly") % 3
-    val (bg, ink) = when (style) { 0 -> swatchOf(h, true); 1 -> swatchOf(h, false); else -> androidx.compose.ui.graphics.Color(0xFF17151B) to swatchOf(h, true).first }
+    // the card belongs to its page: its colours come from the note's own scheme (the photo's), never from a hue of its own
+    val (bg, ink) = when (style) { 0 -> cs.tertiaryContainer to cs.onTertiaryContainer; 1 -> cs.primaryContainer to cs.onPrimaryContainer; else -> cs.primary to cs.onPrimary }
     val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = .8.sp, color = ink.copy(alpha = .75f))
     val lines = text.lines().filter { it.isNotBlank() }
     val fs = when { text.length < 60 -> 42.sp; text.length < 130 -> 33.sp; else -> 26.sp }

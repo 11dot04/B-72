@@ -32,7 +32,9 @@ suspend fun shareBoardImage(ctx: Context, shot: Bitmap, name: String) {
     val file = withContext(Dispatchers.IO) {
         val dir = File(ctx.cacheDir, "exports").apply { mkdirs() }
         val safe = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "canvas" }
-        File(dir, "$safe-canvas.png").also { f -> f.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        // a new name every time: the share sheet keeps its preview of a file by its address, so a reused name shows the first picture for ever
+        dir.listFiles()?.forEach { it.delete() }
+        File(dir, "$safe-canvas-${System.currentTimeMillis()}.png").also { f -> f.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
     val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
     val intent = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

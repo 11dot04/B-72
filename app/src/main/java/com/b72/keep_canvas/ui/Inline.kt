@@ -185,7 +185,7 @@ fun InlineBody(
         }
     }
     val pill = MaterialTheme.colorScheme.tertiary.copy(alpha = .26f)
-    val redactF = remember { resFamily(ctxHand, "redactedscript") ?: resFamily(ctxHand, "redactedscriptbold") }
+    val redactF = remember { if (USE_REDACTED) resFamily(ctxHand, "redactedscript") ?: resFamily(ctxHand, "redactedscriptbold") else null }
     val strikeInk = MaterialTheme.colorScheme.tertiary
     Box(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(bottom = 12.dp).then(

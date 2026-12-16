@@ -247,20 +247,19 @@ fun StatsPage(notes: List<Note>) {
         }
     }
 
-    // ranked pills: an icon and the name inside the bar, the count in a round badge at the tip; the bar is never narrower than what it holds,
-    // and each row takes the next accent role
-    @Composable fun Bars(rows: List<Pair<String, Int>>, fills: List<Pair<Color, Color>>, icons: Map<String, ImageVector> = emptyMap()) {
+    // ranked pills, the length of each strictly following its count (a fixed stub for the icon and the badge, the rest in proportion): a kind
+    // is its icon alone, a tag has its name on a line above; the count rides in a round badge at the tip, and each row takes the next accent role
+    @Composable fun Bars(rows: List<Pair<String, Int>>, fills: List<Pair<Color, Color>>, icons: Map<String, ImageVector>? = null) {
         val top = (rows.maxOfOrNull { it.second } ?: 0).coerceAtLeast(1)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val stub = if (icons != null) 104.dp else 52.dp
+        Column(verticalArrangement = Arrangement.spacedBy(if (icons != null) 8.dp else 4.dp)) {
             rows.forEachIndexed { i, (name, v) ->
-                val f = rise(v.toFloat() / top)
+                val f = rise(v.toFloat() / top).coerceIn(0f, 1f)
                 val (bg, on) = fills[i % fills.size]
+                if (icons == null) Text(name, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, top = if (i == 0) 0.dp else 8.dp))
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    Box(Modifier.widthIn(min = maxWidth * f.coerceIn(0f, 1f)).height(52.dp).clip(CircleShape).background(bg)) {
-                        Row(Modifier.align(Alignment.CenterStart).padding(start = 18.dp, end = 58.dp), verticalAlignment = Alignment.CenterVertically) {
-                            icons[name]?.let { Icon(it, null, Modifier.padding(end = 10.dp).size(22.dp), tint = on) }
-                            Text(name, style = MaterialTheme.typography.titleMedium, color = on, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                    Box(Modifier.width(stub + (maxWidth - stub) * f).height(52.dp).clip(CircleShape).background(bg)) {
+                        icons?.let { Icon(it[name] ?: Icons.Rounded.EditNote, name, Modifier.align(Alignment.CenterStart).padding(start = 18.dp).size(22.dp), tint = on) }
                         Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(40.dp).clip(CircleShape).background(on), contentAlignment = Alignment.Center) {
                             Text("$v", style = flexStyle(18.sp, wght = 740, wdth = 90f, lh = 1f), color = bg)
                         }
@@ -278,7 +277,7 @@ fun StatsPage(notes: List<Note>) {
 
             // the big count in a tile with a cookie-shaped mark behind it, words and photos in two smaller ones
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1.35f).fillMaxHeight().clip(RoundedCornerShape(topStart = 48.dp, topEnd = 16.dp, bottomEnd = 48.dp, bottomStart = 16.dp)).background(cs.primaryContainer).padding(22.dp)) {
+                Box(Modifier.weight(1.35f).fillMaxHeight().clip(RoundedCornerShape(36.dp)).background(cs.primaryContainer).padding(22.dp)) {
                     Column(Modifier.align(Alignment.BottomStart)) {
                         Text("%,d".format(t.notes), style = flexStyle(88.sp, wght = 800, wdth = 82f, lh = .9f), color = cs.onPrimaryContainer)
                         Text("NOTES AND LIBRARY ITEMS", style = label, color = cs.onPrimaryContainer.copy(alpha = .78f), modifier = Modifier.padding(top = 6.dp))
@@ -293,9 +292,9 @@ fun StatsPage(notes: List<Note>) {
 
             Heading("01", "Over time")
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile(cs.surfaceContainerHigh, RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 10.dp, bottomEnd = 10.dp), Modifier.weight(1f).fillMaxHeight()) { Figure("${t.thisMonth}", "This month", ink) }
-                Tile(cs.surfaceContainerHigh, RoundedCornerShape(10.dp), Modifier.weight(1f).fillMaxHeight()) { Figure("%,d".format(t.days), "Days in", ink) }
-                Tile(cs.surfaceContainerHigh, RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 28.dp, bottomEnd = 28.dp), Modifier.weight(1f).fillMaxHeight()) { Figure("${t.tags}", "Tags", ink) }
+                Tile(cs.surfaceContainerHigh, RoundedCornerShape(28.dp), Modifier.weight(1f).fillMaxHeight()) { Figure("${t.thisMonth}", "This month", ink) }
+                Tile(cs.surfaceContainerHigh, RoundedCornerShape(28.dp), Modifier.weight(1f).fillMaxHeight()) { Figure("%,d".format(t.days), "Days in", ink) }
+                Tile(cs.surfaceContainerHigh, RoundedCornerShape(28.dp), Modifier.weight(1f).fillMaxHeight()) { Figure("${t.tags}", "Tags", ink) }
             }
             Tile(cs.surfaceContainerLow, RoundedCornerShape(32.dp), Modifier.fillMaxWidth().padding(top = 10.dp)) {
                 Column {

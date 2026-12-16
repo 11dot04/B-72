@@ -2,6 +2,7 @@
 
 package com.b72.keep_canvas.ui
 
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.foundation.verticalScroll
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -285,24 +286,25 @@ fun RelatedMosaic(from: String, related: List<Note>, pal: NotePalette, onOpen: (
     // tertiary container suits a page tinted from a photo; on a page in the plain system colours (and toned-down themes)
     // it is too close to the page, so the panel steps up to the solid tertiary instead
     val close = kotlin.math.abs(pal.bg.luminance() - cs.tertiaryContainer.luminance()) < .08f
-    val panel = if (close) cs.tertiary else cs.tertiaryContainer
-    val ink = if (close) cs.onTertiary else cs.onTertiaryContainer
+    val panel = if (close) androidx.compose.ui.graphics.lerp(cs.tertiaryContainer, cs.onSurface, .1f) else cs.tertiaryContainer
+    val ink = cs.onTertiaryContainer
     val head = flexStyle(40.sp, wght = 360, wdth = 52f, lh = 1f)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(panel).padding(vertical = 18.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("RELATED", style = head, color = ink)
             Text("NOTES", style = head, color = ink)
         }
-        // the contained carousel: cards shrink toward the edges instead of being cut off by them, so the last one always scrolls fully in
-        androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel(
+        // the uncontained carousel: cards keep their size and the panel's own edge cuts them. The inset is on the carousel itself, not its
+        // contentPadding: the carousel leaves the end padding out of how far it can scroll, which left the last card stuck partly out of the panel
+        androidx.compose.material3.carousel.HorizontalUncontainedCarousel(
             state = androidx.compose.material3.carousel.rememberCarouselState { related.size },
-            preferredItemWidth = 168.dp,
+            itemWidth = 160.dp,
             itemSpacing = 10.dp,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-            modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(196.dp),
+            modifier = Modifier.padding(top = 16.dp).padding(horizontal = 16.dp).fillMaxWidth().height(196.dp),
         ) { i ->
             val info = carouselItemDrawInfo
-            RelatedTile(from, related[i], ink, onOpen, Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp))) { info.size / info.maxSize.coerceAtLeast(1f) }
+            // the share of the card still showing: its words are put away while it is cut by an edge
+            RelatedTile(from, related[i], ink, onOpen, Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp))) { info.maskRect.width / info.size.coerceAtLeast(1f) }
         }
     }
 }
@@ -321,7 +323,8 @@ private fun RelatedTile(from: String, r: Note, ink: Color, onOpen: (String) -> U
         if (path != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .7f))))
         val preview = remember(r) { notePreview(r).ifBlank { r.snippet(80) } }
         val tint = if (path != null) Color.White else ink
-        // the words fade as the card narrows toward the edge, so a small card is a clean tile, not a squeezed sentence
+        // the words fade while the card is cut by the panel's edge, so a half-shown card is a clean tile, not a cut sentence; a note with no photo keeps its icon
+        if (path == null) Icon(Icons.Rounded.EditNote, null, Modifier.align(Alignment.BottomEnd).padding(12.dp).size(22.dp), tint = ink.copy(alpha = .55f))
         Column(Modifier.align(if (path != null) Alignment.BottomStart else Alignment.TopStart).padding(12.dp).graphicsLayer { alpha = ((visible() - .72f) / .22f).coerceIn(0f, 1f) }) {
             if (r.title.isNotBlank()) Text(r.title, maxLines = if (path != null) 2 else 3, overflow = TextOverflow.Ellipsis, style = flexStyle(17.sp, wght = 700, rond = 40f, lh = 1.05f), color = tint)
             if (preview.isNotBlank() && preview != r.title) Text(
@@ -435,11 +438,11 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, groups)) {
             @Composable fun Tile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, wide: Boolean = false, container: Color = cs.surfaceContainerHighest, go: () -> Unit) {
                 Box(
-                    Modifier.height(52.dp).then(if (wide) Modifier.width(96.dp) else Modifier.width(52.dp)).clip(CircleShape).background(container).clickable(onClickLabel = label, onClick = go),
+                    Modifier.height(44.dp).then(if (wide) Modifier.width(80.dp) else Modifier.width(44.dp)).clip(CircleShape).background(container).clickable(onClickLabel = label, onClick = go),
                     contentAlignment = Alignment.Center,
-                ) { Icon(icon, label, tint = cs.onSurface) }
+                ) { Icon(icon, label, Modifier.size(22.dp), tint = cs.onSurface) }
             }
-            Row(Modifier.widthIn(min = 280.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.widthIn(min = 260.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Tile(Icons.Rounded.Share, "Share as text", wide = true) { onDismiss(); onShare() }
                 if (onStyle != null) Tile(Icons.Rounded.Palette, "Colour and title style") { onDismiss(); onStyle() }
                 if (onArchive != null) Tile(Icons.Rounded.Archive, "Archive") { onDismiss(); onArchive() }

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/icon/ic.jpeg" width="40%" alt="Icon">
+  <img src="docs/icon/ic.png" width="140" alt="B-72 icon">
 </p>
 
 # B-72

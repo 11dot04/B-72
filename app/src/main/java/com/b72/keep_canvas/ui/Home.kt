@@ -610,11 +610,9 @@ private fun Revisit(n: Note, days: Int, onClick: () -> Unit) {
 @Composable
 private fun FeatureTile(n: Note, shared: SharedCtx, grow: Boolean = true, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val tones = remember(cs) {
-        listOf(cs.surfaceContainerHigh to cs.onSurface, cs.surfaceContainerHighest to cs.onSurface, cs.surfaceContainer to cs.onSurface)
-    }
+    // one surface for every plain note tile
     val chosen = swatchPalette(n.color, isAppDark())
-    val (bg, fg) = chosen?.let { it.bg to it.fg } ?: tones[seedMod(n.id, tones.size)]
+    val (bg, fg) = chosen?.let { it.bg to it.fg } ?: (cs.surfaceContainerHigh to cs.onSurface)
     val ticks = rememberTicks()
     val path = n.cover?.path
     val img by produceState<ImageBitmap?>(path?.let { Images.peek(it, 900) }, n.id) { value = path?.let { Images.load(it, 900) } }
@@ -661,11 +659,8 @@ private val TileShape = RoundedCornerShape(18.dp)
 @Composable
 private fun Tile(n: Note, shared: SharedCtx, grow: Boolean = true, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val tones = remember(cs) {
-        listOf(cs.surfaceContainerHigh to cs.onSurface, cs.surfaceContainerHighest to cs.onSurface, cs.surfaceContainer to cs.onSurface)
-    }
     val chosen = swatchPalette(n.color, isAppDark())
-    val (bg, fg) = chosen?.let { it.bg to it.fg } ?: tones[seedMod(n.id, tones.size)]
+    val (bg, fg) = chosen?.let { it.bg to it.fg } ?: (cs.surfaceContainerHigh to cs.onSurface)
     val src = remember { MutableInteractionSource() }
     val ticks = rememberTicks()
     val pressed by src.collectIsPressedAsState()

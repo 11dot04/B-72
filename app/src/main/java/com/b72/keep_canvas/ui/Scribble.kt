@@ -166,8 +166,11 @@ private fun strike(left: Float, right: Float, top: Float, bottom: Float, seed: I
     return out
 }
 
-/** Which pens a note can have; the four line styles are the common ones, the hatch and the squiggle turn up now and then. */
-private val PENS = intArrayOf(0, 1, 2, 5, 0, 1, 2, 5, 3, 4)
+/** Which pens a note can have; the marker, the dry brush and the bundle of passes (the most natural ones) are the common ones, the cross, the hatch and the squiggle turn up now and then. */
+private val PENS = intArrayOf(0, 2, 5, 0, 2, 5, 0, 2, 5, 1, 3, 4)
+
+/** Redacted Script strikes (a face of scribbles laid over the words) are kept in the code but off: the pen strokes above are the strike-off. */
+internal const val USE_REDACTED = false
 
 /**
  * Text that is struck off: the words go quieter and the pen goes through them, line by line, left to right. [seed] gives the note one
@@ -185,7 +188,7 @@ fun ScribbleText(
     // a struck-off line is scribbled over in Redacted Script, a face whose letters are scribbles, laid over the words (which stay readable beneath)
     // when the build has it; else the pen strokes below are drawn
     val ctxR = androidx.compose.ui.platform.LocalContext.current
-    val redacted = remember { resFamily(ctxR, "redactedscript") ?: resFamily(ctxR, "redactedscriptbold") }
+    val redacted = remember { if (USE_REDACTED) resFamily(ctxR, "redactedscript") ?: resFamily(ctxR, "redactedscriptbold") else null }
     val tm = androidx.compose.ui.text.rememberTextMeasurer()
     val pen = PENS[((seed % PENS.size) + PENS.size) % PENS.size]
     BasicText(
