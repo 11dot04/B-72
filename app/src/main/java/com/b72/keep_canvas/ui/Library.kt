@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -469,7 +470,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
         text = { Text("Add " + listOf("song", "book", "film or show", "recipe", "link")[shelf]) },
         icon = { Icon(Icons.Rounded.Add, "Add " + listOf("song", "book", "film or show", "recipe", "link")[shelf]) },
         onClick = { onAdd(SHELVES[shelf].kind) },
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 104.dp).floating(),
+        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 104.dp).floating(),
     )
     }
 }

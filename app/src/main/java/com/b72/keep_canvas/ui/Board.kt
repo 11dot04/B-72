@@ -81,6 +81,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -292,7 +294,10 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
     var trayMode by remember { androidx.compose.runtime.mutableIntStateOf(0) } // 0 shut, 1 artifacts, 2 marks and stamps
 
     androidx.compose.runtime.CompositionLocalProvider(LocalMarkColors provides markColors) {
-    BoxWithConstraints(Modifier.fillMaxSize().keyContainer("board-$tag", 28.dp, reveal = true).background(t.bg)) {
+    // while a picture of the canvas is taken the buttons and the blur are put away, so the copy of the window shows only the canvas
+    var exporting by remember { mutableStateOf(false) }
+    var boardBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    BoxWithConstraints(Modifier.fillMaxSize().keyContainer("board-$tag", 28.dp, reveal = true).background(t.bg).onGloballyPositioned { boardBounds = it.boundsInWindow() }) {
         val swPx = with(density) { maxWidth.toPx() }
         val shPx = with(density) { maxHeight.toPx() }
         val cw = swPx * WIDE
@@ -345,16 +350,13 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
         val heroes = cards.groupBy { it.noteId }.map { (note, own) -> (own.firstOrNull { it.id == Opening.from[note] } ?: own.first()).id }.toSet()
         val handOff = rememberHandOff()
         val ticks = rememberTicks()
-        val shot = androidx.compose.ui.graphics.rememberGraphicsLayer()
         val appCtx = androidx.compose.ui.platform.LocalContext.current
         var more by remember { mutableStateOf(false) }
         val rankOf = ordered.mapIndexed { i, c -> c.id to (i + 1f) / (ordered.size + 1f) }.toMap()   // 0..1, in the order the cards are drawn: below the floating bars at 10
         Box(
-            Modifier.fillMaxSize().topBlur(6.dp, .14f)
+            Modifier.fillMaxSize().then(if (exporting) Modifier else Modifier.topBlur(6.dp, .14f))
                 // and a wash of the ground colour from the top edge, so the title keeps its contrast over a bright photo
-                .drawWithContent { drawContent(); drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to t.bg.copy(alpha = .8f), 1f to Color.Transparent, endY = size.height * .13f)) }
-                // the content is also recorded into a layer, so the canvas can be sent as a picture
-                .drawWithContent { val inner = this; shot.record { inner.drawContent() }; drawLayer(shot) }
+                .drawWithContent { drawContent(); if (!exporting) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to t.bg.copy(alpha = .8f), 1f to Color.Transparent, endY = size.height * .13f)) }
                 .panning(pan).pointerInput(Unit) { detectTapGestures(onDoubleTap = { pan.home() }) },
         ) {
             if (grid) Canvas(Modifier.fillMaxSize()) {
@@ -408,7 +410,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
             modifier = Modifier.align(Alignment.Center),
         )
 
-        Row(Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!exporting) Row(Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val btn = IconButtonDefaults.iconButtonColors(containerColor = t.pc, contentColor = t.onPc)
             IconButton(onClick = onBack, colors = btn) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Text(
@@ -435,17 +437,27 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text("Share as image") },
                         leadingIcon = { Icon(Icons.Rounded.Share, null) },
-                        onClick = { more = false; scope.launch { runCatching { shareCanvasImage(appCtx, shot, t.bg.toArgb(), tag) } } },
+                        onClick = {
+                            more = false
+                            scope.launch {
+                                val bmp = try {
+                                    exporting = true
+                                    repeat(3) { androidx.compose.runtime.withFrameNanos { } }   // let the buttons and the blur leave the screen
+                                    runCatching { captureBoard(appCtx, boardBounds) }.getOrNull()
+                                } finally { exporting = false }
+                                if (bmp != null) shareBoardImage(appCtx, bmp, tag)
+                            }
+                        },
                     )
                 }
             }
         }
         if (placed.drawing) {
             DrawLayer(placed, (-pan.x).roundToInt(), (-pan.y).roundToInt(), s.cw, topInset, Modifier.fillMaxSize())
-            DrawBar(placed, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 112.dp))
+            if (!exporting) DrawBar(placed, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 112.dp))
         }
-        PlacedBar(placed, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 112.dp)) { id -> textEdit = id to (placed.items.firstOrNull { it.id == id }?.k?.removePrefix("t:") ?: "") }
-        if (trayMode != 0) PlacedTray(
+        if (!exporting) PlacedBar(placed, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 112.dp)) { id -> textEdit = id to (placed.items.firstOrNull { it.id == id }?.k?.removePrefix("t:") ?: "") }
+        if (trayMode != 0 && !exporting) PlacedTray(
             marks = trayMode == 2,
             stickers = loaded?.library?.stickers.orEmpty().mapNotNull { ((it as? kotlinx.serialization.json.JsonObject)?.get("p") as? kotlinx.serialization.json.JsonPrimitive)?.content },
             onStamp = { key, _ ->
@@ -513,7 +525,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
             )
         }
         // the five tools stand in a floating bar along the bottom, all in view; the new-note button beside it
-        Row(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!exporting) Row(Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(30.dp)).background(t.tc).padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly,

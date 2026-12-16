@@ -291,15 +291,20 @@ private fun NotePageBody(
     viewer?.let { v -> PhotoViewer(photos.mapNotNull { it.path }, v) { viewer = null } }
     // The page is a card inset from the screen: grey all round (the status bar above it, a strip below it that holds undo, redo and the tag),
     // and the page's own colours only inside. The container transform grows a tile into this card, not into the whole screen.
-    val frame = MaterialTheme.colorScheme.surface
+    val inset = UiPrefs.noteInset.value == 1
+    // outside the card: true black in the dark theme (so the page's own dark colours never melt into it), the surface in the light one;
+    // a full-screen page has no frame, so the status bar and the bottom strip take the page's own colour
+    val frame = if (!inset) pal.bg else if (isAppDark()) Color.Black else MaterialTheme.colorScheme.surface
+    val side = if (inset) 8.dp else 0.dp
+    val cardR = if (inset) 36.dp else 0.dp
     val frameA by shared.av.transition.animateFloat(transitionSpec = { tween(260) }, label = "frame") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
     val journalFace = if (UiPrefs.journalFont.value == 1 && repo != null && com.b72.keep_canvas.data.Kits.forProfile(repo.profileId)?.id == "journal") journalFamily(atCtx) else null
     androidx.compose.runtime.CompositionLocalProvider(LocalJournalFont provides journalFace) {
     Box(Modifier.fillMaxSize()) {
     Box(Modifier.matchParentSize().graphicsLayer { alpha = frameA }.background(frame))
     Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
-    Spacer(Modifier.height(6.dp))
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().container(shared, "card-${note.id}", 36.dp, reveal = true).clip(RoundedCornerShape(36.dp)).background(pal.bg)) {
+    Spacer(Modifier.height(if (inset) 6.dp else 0.dp))
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = side).container(shared, "card-${note.id}", 36.dp, reveal = true, restRadius = cardR, settle = if (inset) .84f else .9f).clip(RoundedCornerShape(cardR)).background(pal.bg)) {
         val w = maxWidth - 32.dp
         val wPx = with(density) { w.toPx() }
         val lay = if (title.isNotEmpty()) rememberTitleLay(title, wPx, note.id, style = note.layout) else null

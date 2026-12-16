@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Train
@@ -929,6 +930,8 @@ private fun AppDrawer(repo: Repo, jump: String? = null, onClose: () -> Unit) {
             ))
             var duo by UiPrefs.duotone
             Choice("Photos on a note page", listOf("As taken" to Icons.Rounded.Image, "Duotone" to Icons.Rounded.Contrast), duo) { duo = it }
+            var inset by UiPrefs.noteInset
+            Choice("Note pages", listOf("Inset card" to Icons.Rounded.Contrast, "Full screen" to Icons.Rounded.OpenInFull), 1 - inset) { inset = 1 - it }
             var jfont by UiPrefs.journalFont
             Choice("Text in a journal", listOf("Usual font" to Icons.Rounded.Notes, "Handwritten" to Icons.Rounded.Draw), jfont) { jfont = it }
             Group("Privacy", listOf(

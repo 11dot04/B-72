@@ -79,7 +79,7 @@ fun Modifier.shared(ctx: SharedCtx, key: String, text: Boolean = false, remeasur
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Boolean = true, reveal: Boolean = false, revealShift: Dp = 0.dp, revealMin: Dp = 56.dp, z: Float = 0f, loose: Boolean = false): Modifier {
+fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Boolean = true, reveal: Boolean = false, revealShift: Dp = 0.dp, revealMin: Dp = 56.dp, z: Float = 0f, loose: Boolean = false, restRadius: Dp = 0.dp, settle: Float = 1f): Modifier {
     // springs, as in the Expressive motion scheme: growing uses the slow spatial spring (quick start, long settle, a little overshoot),
     // closing a critically damped one (a glide back with no bounce); a card that only grows into a card uses the default spatial spring
     val scheme = MaterialTheme.motionScheme
@@ -91,12 +91,13 @@ fun Modifier.container(ctx: SharedCtx, key: String, radius: Dp = 28.dp, full: Bo
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val screen = cfg.screenWidthDp.toFloat() * cfg.screenHeightDp
     val screen2 = cfg.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
-    val clip = remember(radius, full, screen) {
+    val clip = remember(radius, full, screen, restRadius, settle) {
         object : androidx.compose.ui.graphics.Shape {
             override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
                 val r = if (!full) radius.value else {
                     val area = (size.width / density.density) * (size.height / density.density) / screen
-                    radius.value * (1f - ((area - .12f) / .88f).coerceIn(0f, 1f))
+                    // the corners relax from the tile's radius to the page's own at rest ([restRadius]), reached once the page is as large as it gets ([settle], its share of the screen)
+                    restRadius.value + (radius.value - restRadius.value) * (1f - ((area - .12f) / (settle - .12f)).coerceIn(0f, 1f))
                 }
                 val px = r * density.density
                 return androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(px)))

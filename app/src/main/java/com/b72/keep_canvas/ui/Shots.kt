@@ -846,7 +846,7 @@ private fun CleanPane(queued: List<Shot>, suggested: List<Shot>, infos: Map<Long
         }
         // what is marked, and the one button that lets it go, in a bar of its own
         if (picked.isNotEmpty()) Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 108.dp).floating().clip(CircleShape).background(cs.errorContainer).padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 108.dp).floating().clip(CircleShape).background(cs.errorContainer).padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("${picked.size} marked", style = MaterialTheme.typography.titleMedium, color = cs.onErrorContainer, modifier = Modifier.padding(end = 16.dp))
