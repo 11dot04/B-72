@@ -266,7 +266,7 @@ fun AiStrip(note: Note, fg: Color, accent: Color, onAddTag: (String) -> Unit, mo
             )
         }
         if (names.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-            for (name in names) AssistChip(onClick = { onTitle?.invoke(name) }, label = { Text("Title it: $name", maxLines = 1, overflow = TextOverflow.Ellipsis) }, border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = .5f)), colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(labelColor = fg, leadingIconContentColor = fg)))
+            for (name in names) AssistChip(onClick = { onTitle?.invoke(name) }, label = { Text("Title it: $name", maxLines = 1, overflow = TextOverflow.Ellipsis) }, border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = .5f)), colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(labelColor = fg, leadingIconContentColor = fg))
         }
     }
 }
