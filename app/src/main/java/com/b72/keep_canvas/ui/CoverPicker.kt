@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 
 /** Every English edition of a book that has a jacket, with its publisher underneath; tapping one makes it the book's cover. */
 @Composable
-fun CoverPicker(title: String, author: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun CoverPicker(title: String, author: String, onPick: (String, Map<String, String>) -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val options by produceState<List<CoverOption>?>(null, title, author) { value = bookCovers(title, author) }
@@ -60,7 +60,7 @@ fun CoverPicker(title: String, author: String, onPick: (String) -> Unit, onDismi
                 else -> LazyVerticalGrid(GridCells.Fixed(3), Modifier.padding(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(list, key = { it.url }) { c ->
                         Column(Modifier.clickable {
-                            scope.launch { saving = true; saveImage(c.url, imageDir(ctx))?.let(onPick); saving = false; onDismiss() }
+                            scope.launch { saving = true; val info = runCatching { com.b72.keep_canvas.data.editionInfo(c, author) }.getOrDefault(emptyMap()); saveImage(c.url, imageDir(ctx))?.let { onPick(it, info) }; saving = false; onDismiss() }
                         }) {
                             RemoteCover(c.url)
                             Text(c.label.ifBlank { "Unknown publisher" }, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))

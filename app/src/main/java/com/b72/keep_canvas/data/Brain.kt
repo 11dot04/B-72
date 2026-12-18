@@ -30,6 +30,8 @@ class Brain(private val ctx: Context) {
             append(n.title).append(". ")
             for (b in n.blocks) { append(b.body).append(' '); b.items.forEach { append(it).append(' ') } }
             n.tags.forEach { append(it).append(' ') }
+            // what was fetched about a book or a film comes after the person's own words, so it can only fill the space they leave
+            for (b in n.blocks) for (k in listOf("author", "director", "genre", "overview")) b.data[k]?.let { e -> (e as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.let { append(it).append(' ') } }
         }.trim().take(1200)
         if (text.length < 4) return null
         val h = text.hashCode()

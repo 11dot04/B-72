@@ -275,65 +275,185 @@ suspend fun makeStickers(src: String, dir: File): List<String>? = withContext(Di
     out
 }
 
-/**
- * A stamp is the artifact for a photo with no single subject: the whole picture die-cut like a sticker, in a shape of its own (a scalloped
- * seal, a squircle or a ticket with bites out of its sides) with the same white border.
- */
-suspend fun makeStamp(src: String, dir: File): String? = withContext(Dispatchers.Default) {
-    runCatching {
-        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        android.graphics.BitmapFactory.decodeFile(src, o)
-        var ss = 1
-        while (max(o.outWidth, o.outHeight) / ss > 1400) ss *= 2
-        val bm = android.graphics.BitmapFactory.decodeFile(src, android.graphics.BitmapFactory.Options().apply { inSampleSize = ss }) ?: return@runCatching null
-        val kind = ((System.nanoTime() / 7) % 3).toInt()
-        val pw = 640
-        val ph = if (kind == 0) pw else (pw * bm.height.toFloat() / bm.width).coerceIn(pw * .8f, pw * 1.25f).toInt()
-        val b = 34
-        val w = pw + 2 * b
-        val h = ph + 2 * b
-        fun shape(inset: Float): android.graphics.Path {
-            val l = inset; val t = inset; val r = w - inset; val bt = h - inset
-            val path = android.graphics.Path()
-            when (kind) {
-                0 -> {
-                    val rad = min(r - l, bt - t) / 2f
-                    for (i in 0..240) {
-                        val a = i * 2 * Math.PI.toFloat() / 240
-                        val rr = rad * (.93f + .07f * kotlin.math.cos(14 * a))
-                        val x = w / 2f + rr * kotlin.math.cos(a); val y = h / 2f + rr * kotlin.math.sin(a)
-                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                    }
-                    path.close()
-                }
-                1 -> path.addRoundRect(android.graphics.RectF(l, t, r, bt), (r - l) * .2f, (r - l) * .2f, android.graphics.Path.Direction.CW)
-                else -> {
-                    path.addRoundRect(android.graphics.RectF(l, t, r, bt), 36f, 36f, android.graphics.Path.Direction.CW)
-                    val bite = android.graphics.Path().apply { addCircle(l, h / 2f, 42f, android.graphics.Path.Direction.CW); addCircle(r, h / 2f, 42f, android.graphics.Path.Direction.CW) }
-                    path.op(bite, android.graphics.Path.Op.DIFFERENCE)
-                }
-            }
-            return path
+/** The proportion of a stamp: a fifth taller than wide when upright, a fifth wider than tall when lying. */
+const val STAMP_RATIO = 1.25f
+
+/** Where on a photo a stamp was cut from, as fractions of the photo. */
+class StampCrop(val l: Float, val t: Float, val r: Float, val b: Float) {
+    fun text() = "$l,$t,$r,$b"
+    companion object {
+        fun parse(s: String?): StampCrop? {
+            val p = s?.split(',')?.mapNotNull { it.trim().toFloatOrNull() } ?: return null
+            return if (p.size == 4 && p[2] > p[0] && p[3] > p[1]) StampCrop(p[0], p[1], p[2], p[3]) else null
         }
-        // the photo, cut to the inner shape with a soft edge
-        val layer = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-        val lc = android.graphics.Canvas(layer)
-        val sc = max(pw.toFloat() / bm.width, ph.toFloat() / bm.height)
-        val sw = pw / sc
-        val sh = ph / sc
-        lc.drawBitmap(
-            bm,
-            android.graphics.Rect(((bm.width - sw) / 2).toInt(), ((bm.height - sh) / 2).toInt(), ((bm.width + sw) / 2).toInt(), ((bm.height + sh) / 2).toInt()),
-            android.graphics.RectF(b.toFloat(), b.toFloat(), (b + pw).toFloat(), (b + ph).toFloat()),
-            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
-        )
-        lc.drawPath(shape(b.toFloat()), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) })
-        val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-        val c = android.graphics.Canvas(out)
-        c.drawPath(shape(0f), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
-        c.drawBitmap(layer, 0f, 0f, null)
-        val f = File(dir, "st_${System.nanoTime()}.png")
-        f.outputStream().use { out.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        f.absolutePath
+    }
+}
+
+/** A stamp that was made: its file, the kept copy of its photo (also a path in the image folder) and where on that photo it was cut. */
+class StampMade(val path: String, val src: String, val crop: StampCrop)
+
+/**
+ * The outline of a stamp: a rectangle with a bite out of every edge between its corners, like the perforation of a postage stamp.
+ * The same shape is the hole a stamp leaves in its photo, so it is made in one place.
+ */
+fun stampOutline(w: Float, h: Float): android.graphics.Path {
+    val path = android.graphics.Path().apply { addRect(0f, 0f, w, h, android.graphics.Path.Direction.CW) }
+    val pitch = min(w, h) / 8f
+    val nx = max(3, (w / pitch).roundToInt())
+    val ny = max(3, (h / pitch).roundToInt())
+    val r = pitch * .3f
+    val bites = android.graphics.Path()
+    for (i in 0 until nx) { val x = (i + .5f) * w / nx; bites.addCircle(x, 0f, r, android.graphics.Path.Direction.CW); bites.addCircle(x, h, r, android.graphics.Path.Direction.CW) }
+    for (j in 0 until ny) { val y = (j + .5f) * h / ny; bites.addCircle(0f, y, r, android.graphics.Path.Direction.CW); bites.addCircle(w, y, r, android.graphics.Path.Direction.CW) }
+    path.op(bites, android.graphics.Path.Op.DIFFERENCE)
+    return path
+}
+
+/** A photo as it is meant to be seen (turned by its EXIF flag), at most [maxSide] on its longer side. */
+private fun decodeUpright(path: String, maxSide: Int): Bitmap? = runCatching {
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(path, o)
+    var ss = 1
+    while (max(o.outWidth, o.outHeight) / (ss * 2) >= maxSide) ss *= 2
+    var bm = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = ss }) ?: return@runCatching null
+    val deg = when (runCatching { android.media.ExifInterface(path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
+    if (deg != 0f) bm = Bitmap.createBitmap(bm, 0, 0, bm.width, bm.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
+    bm
+}.getOrNull()
+
+/**
+ * The part of a photo worth a stamp: a window of the stamp's proportion, upright or lying and at three sizes, that has the most going on in
+ * it (light against dark, colour), a little drawn toward the thirds, away from blown-out sky and black. It is never more than three fifths
+ * of the photo either way, so there is always plenty of photo left around the hole.
+ */
+fun pickStampCrop(bm: Bitmap): StampCrop {
+    val k = 120f / max(bm.width, bm.height)
+    val gw = max(24, (bm.width * k).roundToInt())
+    val gh = max(24, (bm.height * k).roundToInt())
+    val g = Bitmap.createScaledBitmap(bm, gw, gh, true)
+    val px = IntArray(gw * gh)
+    g.getPixels(px, 0, gw, 0, 0, gw, gh)
+    val iw = gw + 1
+    val s1 = DoubleArray(iw * (gh + 1))
+    val s2 = DoubleArray(iw * (gh + 1))
+    val ss = DoubleArray(iw * (gh + 1))
+    val hsv = FloatArray(3)
+    for (y in 0 until gh) {
+        var r1 = 0.0; var r2 = 0.0; var rs = 0.0
+        for (x in 0 until gw) {
+            val c = px[y * gw + x]
+            val l = (.2126 * android.graphics.Color.red(c) + .7152 * android.graphics.Color.green(c) + .0722 * android.graphics.Color.blue(c)) / 255.0
+            android.graphics.Color.colorToHSV(c, hsv)
+            r1 += l; r2 += l * l; rs += hsv[1].toDouble()
+            val i = (y + 1) * iw + x + 1
+            s1[i] = s1[i - iw] + r1; s2[i] = s2[i - iw] + r2; ss[i] = ss[i - iw] + rs
+        }
+    }
+    fun box(a: DoubleArray, x0: Int, y0: Int, x1: Int, y1: Int) = a[y1 * iw + x1] - a[y0 * iw + x1] - a[y1 * iw + x0] + a[y0 * iw + x0]
+    var best = -1.0
+    var bx = 0; var by = 0; var bw = 0; var bh = 0
+    val m = min(gw, gh)
+    val step = max(1, m / 36)
+    for (upright in booleanArrayOf(true, false)) for (f in floatArrayOf(.28f, .36f, .44f)) {
+        val short = f * m
+        val long = short * STAMP_RATIO
+        val cw = (if (upright) short else long).roundToInt()
+        val ch = (if (upright) long else short).roundToInt()
+        if (cw < 6 || ch < 6 || cw > gw * .6f || ch > gh * .6f) continue
+        var y = 0
+        while (y + ch <= gh) {
+            var x = 0
+            while (x + cw <= gw) {
+                val n = (cw * ch).toDouble()
+                val mean = box(s1, x, y, x + cw, y + ch) / n
+                val v = (box(s2, x, y, x + cw, y + ch) / n - mean * mean).coerceAtLeast(0.0)
+                val sat = box(ss, x, y, x + cw, y + ch) / n
+                var score = kotlin.math.sqrt(v) + .6 * sat
+                if (mean > .93 || mean < .05) score *= .3
+                val cx = (x + cw / 2f) / gw
+                val cy = (y + ch / 2f) / gh
+                val d = kotlin.math.hypot(min(kotlin.math.abs(cx - 1f / 3), kotlin.math.abs(cx - 2f / 3)), min(kotlin.math.abs(cy - 1f / 3), kotlin.math.abs(cy - 2f / 3)))
+                score += .05 * (1 - min(1f, d / .4f))
+                if (x == 0 || y == 0 || x + cw + step > gw || y + ch + step > gh) score -= .02
+                if (score > best) { best = score; bx = x; by = y; bw = cw; bh = ch }
+                x += step
+            }
+            y += step
+        }
+    }
+    if (best < 0) {
+        var cw = gw * .4f
+        var ch = cw * STAMP_RATIO
+        if (ch > gh * .8f) { ch = gh * .8f; cw = ch / STAMP_RATIO }
+        return StampCrop((gw - cw) / 2 / gw, (gh - ch) / 2 / gh, (gw + cw) / 2 / gw, (gh + ch) / 2 / gh)
+    }
+    return StampCrop(bx.toFloat() / gw, by.toFloat() / gh, (bx + bw).toFloat() / gw, (by + bh).toFloat() / gh)
+}
+
+/** The stamp itself: the part of the photo inside [c], at the stamp's proportion, with the perforated outline and nothing else (the bites are see-through). */
+fun renderStamp(photo: Bitmap, c: StampCrop, long: Int = 800): Bitmap {
+    val sl = (c.l * photo.width).roundToInt().coerceIn(0, photo.width - 2)
+    val st = (c.t * photo.height).roundToInt().coerceIn(0, photo.height - 2)
+    val sr = (c.r * photo.width).roundToInt().coerceIn(sl + 1, photo.width)
+    val sb = (c.b * photo.height).roundToInt().coerceIn(st + 1, photo.height)
+    val upright = (sb - st) >= (sr - sl)
+    val short = (long / STAMP_RATIO).roundToInt()
+    val w = if (upright) short else long
+    val h = if (upright) long else short
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(out)
+    cv.drawPath(stampOutline(w.toFloat(), h.toFloat()), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK })
+    cv.drawBitmap(
+        photo, android.graphics.Rect(sl, st, sr, sb), android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat()),
+        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN) },
+    )
+    return out
+}
+
+/**
+ * A stamp is the artifact for a photo with no single subject: a piece of the photo, always in the same proportion and with the perforated edge of a
+ * postage stamp. The photo is kept beside it (at most 2400 px on its long side) with the place the piece came from, so the stamp's page can show the
+ * hole it left and the piece can be cut from somewhere else.
+ */
+suspend fun makeStamp(src: String, dir: File): StampMade? = withContext(Dispatchers.Default) {
+    runCatching {
+        val full = decodeUpright(src, 3000) ?: return@runCatching null
+        val crop = pickStampCrop(full)
+        val id = System.nanoTime()
+        val keep = File(dir, "sp_$id.jpg")
+        val k = 2400f / max(full.width, full.height)
+        val kept = if (k < 1f) Bitmap.createScaledBitmap(full, (full.width * k).roundToInt(), (full.height * k).roundToInt(), true) else full
+        keep.outputStream().use { kept.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        val f = File(dir, "st_$id.png")
+        f.outputStream().use { renderStamp(full, crop).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        StampMade(f.absolutePath, keep.absolutePath, crop)
     }.getOrNull()
+}
+
+/** Cuts a stamp again from somewhere else on its photo, writing over its file. */
+suspend fun recutStamp(stampPath: String, src: File, crop: StampCrop): Boolean = withContext(Dispatchers.Default) {
+    runCatching {
+        val bm = decodeUpright(src.path, 2400) ?: return@runCatching false
+        val tmp = File("$stampPath.tmp")
+        tmp.outputStream().use { renderStamp(bm, crop).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        tmp.renameTo(File(stampPath))
+    }.getOrDefault(false)
+}
+
+/**
+ * A stamp made before stamps had their own look (a whole photo in a scalloped, rounded or ticket outline) is cut again, in place, from the middle of its
+ * old picture, clear of the border and the corners the old outline took away. There is no source photo to keep, so it has no hole to show.
+ */
+suspend fun recutOldStamp(path: String): Boolean = withContext(Dispatchers.Default) {
+    runCatching {
+        val bm = android.graphics.BitmapFactory.decodeFile(path) ?: return@runCatching false
+        val w = bm.width.toFloat(); val h = bm.height.toFloat()
+        var cw = w * .46f
+        var ch = cw * STAMP_RATIO
+        if (ch > h * .8f) { ch = h * .8f; cw = ch / STAMP_RATIO }
+        val crop = StampCrop((w - cw) / 2 / w, (h - ch) / 2 / h, (w + cw) / 2 / w, (h + ch) / 2 / h)
+        val tmp = File("$path.tmp")
+        tmp.outputStream().use { renderStamp(bm, crop, 640).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        tmp.renameTo(File(path))
+    }.getOrDefault(false)
 }

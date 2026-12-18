@@ -300,11 +300,19 @@ fun RelatedMosaic(from: String, related: List<Note>, pal: NotePalette, onOpen: (
             state = androidx.compose.material3.carousel.rememberCarouselState { related.size },
             itemWidth = 160.dp,
             itemSpacing = 10.dp,
-            modifier = Modifier.padding(top = 16.dp).padding(horizontal = 16.dp).fillMaxWidth().height(196.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp),
+            modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(196.dp),
         ) { i ->
             val info = carouselItemDrawInfo
             // the share of the card still showing: its words are put away while it is cut by an edge
-            RelatedTile(from, related[i], ink, onOpen, Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp))) { info.maskRect.width / info.size.coerceAtLeast(1f) }
+            // the carousel runs the panel's full width, so cards leave through its edge; the last card's slot carries a gap of its own,
+            // since the carousel ignores end padding when it works out how far it can scroll
+            Box(Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp))) {
+                RelatedTile(
+                    from, related[i], ink, onOpen,
+                    Modifier.fillMaxSize().padding(end = if (i == related.lastIndex) 16.dp else 0.dp).clip(RoundedCornerShape(26.dp)),
+                ) { info.maskRect.width / info.size.coerceAtLeast(1f) }
+            }
         }
     }
 }
@@ -394,6 +402,7 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val csv = androidx.compose.runtime.remember(note.blocks) { com.b72.keep_canvas.data.ledgerCsv(note.blocks.joinToString("\n") { it.tripText() }) }
+    var pickProfile by remember { mutableStateOf(false) }
     val acts = buildList {
         if (csv != null) add(Triple(Icons.Rounded.Notes, "Export ledger as CSV", {
             onDismiss()
@@ -409,9 +418,26 @@ fun DetailsMenu(note: Note, expanded: Boolean, onDismiss: () -> Unit, onDelete: 
         }))
         if (onRead != null) add(Triple(Icons.Rounded.AutoAwesome, "Summarise and tag this note", { onDismiss(); onRead(); android.widget.Toast.makeText(ctx, "Reading the note…", android.widget.Toast.LENGTH_SHORT).show() }))
         if (onParts != null) add(Triple(Icons.Rounded.Layers, "Remove parts of this note", { onDismiss(); onParts() }))
-        for (pr in moveTo) add(Triple(Icons.Rounded.SwitchAccount, "Move to ${pr.name}", { onDismiss(); onMove(pr.id) }))
+        // one other profile: a direct entry; more than one would grow this menu, so they are chosen from a list afterwards
+        if (moveTo.size == 1) add(Triple(Icons.Rounded.SwitchAccount, "Move to ${moveTo[0].name}", { onDismiss(); onMove(moveTo[0].id) }))
+        else if (moveTo.size > 1) add(Triple(Icons.Rounded.SwitchAccount, "Move to another profile", { onDismiss(); pickProfile = true }))
         for (t in note.tags) add(Triple(Icons.Rounded.Dashboard, "Open the $t canvas", { onDismiss(); onTag(t) }))
     }
+    if (pickProfile) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { pickProfile = false },
+        title = { Text("Move to which profile?") },
+        text = {
+            Column {
+                for (pr in moveTo) androidx.compose.material3.ListItem(
+                    headlineContent = { Text(pr.name) },
+                    leadingContent = { Icon(Icons.Rounded.SwitchAccount, null) },
+                    colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { pickProfile = false; onMove(pr.id) },
+                )
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ pickProfile = false }) { Text("Cancel") } },
+    )
     val groups = if (acts.isEmpty()) 2 else 3
     DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groups)) {
@@ -541,13 +567,16 @@ fun BrainstormSheet(note: Note, all: List<Note>, onDismiss: () -> Unit, onInsert
                         }
                         FilledTonalButton(onClick = { onInsert(r.section, listOf(prose)); onDismiss() }) { Text("Add to this note") }
                     }
-                    r.items.forEachIndexed { idx, it ->
-                        val done = idx in added
-                        Surface(shape = RoundedCornerShape(22.dp), color = if (done) cs.surfaceContainer else cs.surfaceContainerHigh) {
-                            Row(Modifier.padding(start = 18.dp, top = 14.dp, bottom = 14.dp, end = 6.dp), verticalAlignment = Alignment.Top) {
+                    // an editorial list, not cards: the suggestion large, the words of the note it comes from beneath, a hairline between
+                    Column(Modifier.fillMaxWidth()) {
+                        r.items.forEachIndexed { idx, it ->
+                            val done = idx in added
+                            if (idx > 0) androidx.compose.material3.HorizontalDivider(color = cs.outlineVariant.copy(alpha = .6f))
+                            Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), verticalAlignment = Alignment.Top) {
+                                Text("${idx + 1}", style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = cs.onSurfaceVariant), modifier = Modifier.width(28.dp).padding(top = 7.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    it.quote?.let { q -> Text("\u201C$q\u201D", style = TextStyle(fontFamily = Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 14.sp, color = cs.onSurfaceVariant), maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                                    Text(it.text, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)
+                                    Text(it.text, style = flexStyle(22.sp, wght = if (done) 400 else 560, lh = 1.2f), color = if (done) cs.onSurfaceVariant else cs.onSurface)
+                                    it.quote?.let { q -> Text("\u201C$q\u201D", style = TextStyle(fontFamily = Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontSize = 15.sp, color = cs.onSurfaceVariant), maxLines = 2, overflow = TextOverflow.Ellipsis) }
                                     if (it.noteId != null) AssistChip(onClick = { onDismiss(); onOpenNote(it.noteId) }, label = { Text(it.noteTitle.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Rounded.Link, null, Modifier.size(18.dp)) })
                                 }
                                 IconButton(onClick = { if (!done) { onInsert(r.section, listOf(line(it))); added += idx } }, enabled = !done) {

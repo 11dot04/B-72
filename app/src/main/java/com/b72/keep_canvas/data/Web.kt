@@ -234,7 +234,32 @@ suspend fun googleBook(title: String, author: String): GBook? {
 }
 
 /** One cover to choose between: where its picture is and who published that edition. */
-class CoverOption(val url: String, val label: String)
+class CoverOption(val url: String, val label: String, val title: String = "", val author: String = "", val publisher: String = "", val pages: String = "")
+
+/** A writer's name in English letters, from Wikipedia (谷崎潤一郎 -> Jun'ichirō Tanizaki); null when none is found. */
+suspend fun englishAuthor(name: String): String? {
+    val j = json("https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=4&gsrsearch=${q(name)}&prop=description") as? JSONObject ?: return null
+    val pages = j.optJSONObject("query")?.optJSONObject("pages") ?: return null
+    val list = pages.keys().asSequence().mapNotNull { pages.optJSONObject(it) }.sortedBy { it.optInt("index", 99) }
+    for (p in list) {
+        if (Regex("writer|novelist|author|poet|playwright|essayist|mangaka|screenwriter").containsMatchIn(p.s("description").lowercase())) {
+            val t = p.s("title").replace(Regex("\\s*\\([^)]*\\)$"), "").trim()
+            if (t.isNotEmpty() && isLatin(t)) return t
+        }
+    }
+    return null
+}
+
+/** What picking an edition's cover also takes from it: its title, author (in English), publisher and page count, where known. */
+suspend fun editionInfo(c: CoverOption, currentAuthor: String): Map<String, String> {
+    val out = LinkedHashMap<String, String>()
+    if (c.title.isNotEmpty()) out["title"] = c.title
+    if (c.publisher.isNotEmpty()) out["publisher"] = c.publisher
+    if (c.pages.isNotEmpty() && c.pages != "0") out["pages"] = c.pages
+    val au = c.author.takeIf { it.isNotEmpty() && isLatin(it) } ?: if (!isLatin(currentAuthor)) englishAuthor(currentAuthor) else null
+    if (au != null) out["author"] = au
+    return out
+}
 
 private val HOUSES = listOf("penguin", "harpercollins", "harper", "vintage", "faber", "picador", "knopf", "modern library", "everyman", "pan macmillan", "bloomsbury", "oxford", "norton", "new directions", "farrar")
 
@@ -254,7 +279,8 @@ suspend fun bookCovers(title: String, author: String): List<CoverOption> {
             if (langs.isNotEmpty() && "/languages/eng" !in langs) continue
             val id = e.optJSONArray("covers")?.optInt(0, 0)?.takeIf { it > 0 } ?: continue
             val pub = e.optJSONArray("publishers")?.optString(0) ?: ""
-            raw += CoverOption("https://covers.openlibrary.org/b/id/$id-L.jpg", listOf(pub, year(e.s("publish_date").takeLast(4))).filter { it.isNotEmpty() }.joinToString(" · "))
+            raw += CoverOption("https://covers.openlibrary.org/b/id/$id-L.jpg", listOf(pub, year(e.s("publish_date").takeLast(4))).filter { it.isNotEmpty() }.joinToString(" · "),
+                title = e.s("title"), publisher = pub, pages = e.s("number_of_pages"))
         }
     }
     val qs = "intitle:\"$title\"" + if (author.isNotEmpty()) " inauthor:\"$author\"" else ""
@@ -262,7 +288,8 @@ suspend fun bookCovers(title: String, author: String): List<CoverOption> {
     for (it in g?.optJSONArray("items")?.objs() ?: emptyList()) {
         val v = it.optJSONObject("volumeInfo") ?: continue
         val img = v.optJSONObject("imageLinks")?.s("thumbnail")?.ifEmpty { null } ?: continue
-        raw += CoverOption(img.replaceFirst("http://", "https://").replace("&edge=curl", "").replaceFirst("zoom=1", "zoom=2"), listOf(v.s("publisher"), v.s("publishedDate").take(4)).filter { it.isNotEmpty() }.joinToString(" · "))
+        raw += CoverOption(img.replaceFirst("http://", "https://").replace("&edge=curl", "").replaceFirst("zoom=1", "zoom=2"), listOf(v.s("publisher"), v.s("publishedDate").take(4)).filter { it.isNotEmpty() }.joinToString(" · "),
+            title = v.s("title"), author = v.optJSONArray("authors")?.optString(0) ?: "", publisher = v.s("publisher"), pages = v.s("pageCount"))
     }
     val ok = coroutineScope { raw.distinctBy { it.url }.take(24).map { c -> async { c.takeIf { jacket(coverShape(c.url.replace("-L.jpg", "-M.jpg"))) } } }.awaitAll().filterNotNull() }
     return ok.sortedBy { c -> if (HOUSES.any { c.label.lowercase().contains(it) }) 0 else 1 }

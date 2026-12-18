@@ -122,7 +122,7 @@ private fun Notes(l: String, text: String, fg: androidx.compose.ui.graphics.Colo
 
 /** A film, book, track, recipe or link on the note page. [w] is the content width. */
 @Composable
-fun RecSection(b: Block, noteTitle: String, pal: NotePalette, w: Dp, modifier: Modifier = Modifier, onLyric: ((String) -> Unit)? = null, onData: ((String, kotlinx.serialization.json.JsonElement) -> Unit)? = null, onCover: ((String) -> Unit)? = null, hero: Boolean = false) {
+fun RecSection(b: Block, noteTitle: String, pal: NotePalette, w: Dp, modifier: Modifier = Modifier, onLyric: ((String) -> Unit)? = null, onData: ((String, kotlinx.serialization.json.JsonElement) -> Unit)? = null, onCover: ((String, Map<String, String>) -> Unit)? = null, hero: Boolean = false) {
     var pickCover by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var lyricSheet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val fg = pal.fg
@@ -134,8 +134,11 @@ fun RecSection(b: Block, noteTitle: String, pal: NotePalette, w: Dp, modifier: M
     androidx.compose.runtime.LaunchedEffect(b.id, v("author"), v("overview")) {
         if (b.kind != Kind.Book || onData == null) return@LaunchedEffect
         if (isLatin(v("author")) && v("overview").isNotEmpty()) return@LaunchedEffect
-        val gb = com.b72.keep_canvas.data.googleBook(b.title.ifBlank { noteTitle }, v("author")) ?: return@LaunchedEffect
-        if (!isLatin(v("author")) && gb.author.isNotEmpty()) onData("author", kotlinx.serialization.json.JsonPrimitive(gb.author))
+        val gb = com.b72.keep_canvas.data.googleBook(b.title.ifBlank { noteTitle }, v("author"))
+        // Google Books may not know the book under its foreign title; Wikipedia knows the author's English name
+        val au = gb?.author?.takeIf { it.isNotEmpty() } ?: if (!isLatin(v("author"))) com.b72.keep_canvas.data.englishAuthor(v("author")) else null
+        if (!isLatin(v("author")) && au != null) onData("author", kotlinx.serialization.json.JsonPrimitive(au))
+        if (gb == null) return@LaunchedEffect
         if (v("overview").isEmpty() && gb.desc.isNotEmpty()) onData("overview", kotlinx.serialization.json.JsonPrimitive(gb.desc))
         if (v("pages").isEmpty() && gb.pages.isNotEmpty()) onData("pages", kotlinx.serialization.json.JsonPrimitive(gb.pages))
     }
@@ -158,24 +161,23 @@ fun RecSection(b: Block, noteTitle: String, pal: NotePalette, w: Dp, modifier: M
                 val by = if (book) v("author").takeIf { it.isNotEmpty() }?.let { "By $it" } ?: "" else v("director").takeIf { it.isNotEmpty() }?.let { (if (v("series").isNotEmpty()) "Created by " else "Directed by ") + it } ?: ""
                 if (!book) FilmTicket(b, showTitle, meta, by, has, rating) else Row {
                     if (has) {
-                        PhotoImage(b.path!!, 700, false, pal.primary, Modifier.width(w * .38f).aspectRatio(2f / 3f).clip(RoundedCornerShape(22.dp)).let { if (book && onCover != null) it.clickable(onClickLabel = "Change cover") { pickCover = true } else it })
+                        // the cover in its own proportions (unless they are far from a book's, which is then kept within a sensible range)
+                        val ratio by androidx.compose.runtime.produceState(2f / 3f, b.path) {
+                            com.b72.keep_canvas.data.Images.load(b.path!!, 700)?.let { value = (it.width.toFloat() / it.height.coerceAtLeast(1)).coerceIn(.55f, .8f) }
+                        }
+                        PhotoImage(b.path!!, 700, false, pal.primary, Modifier.width(w * .38f).aspectRatio(ratio).clip(RoundedCornerShape(22.dp)).let { if (book && onCover != null) it.clickable(onClickLabel = "Change cover") { pickCover = true } else it })
                         Spacer(Modifier.width(16.dp))
                     }
                     Column(Modifier.weight(1f)) {
                         if (showTitle && b.title.isNotEmpty()) Text(b.title, style = flexStyle(26.sp, wght = 760, rond = 30f, lh = 1.05f), color = fg)
                         Spacer(Modifier.height(8.dp))
-                        Text(meta.filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp), color = fg.copy(alpha = .78f))
-                        if (by.isNotEmpty()) Text(by, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = fg, modifier = Modifier.padding(top = 6.dp))
-                        if (book && onCover != null) androidx.compose.material3.AssistChip(
-                            onClick = { pickCover = true }, label = { Text("Change cover") },
-                            modifier = Modifier.padding(top = 12.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = .5f)),
-                            colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(labelColor = fg),
-                        )
+                        if (by.isNotEmpty()) Text(by, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = fg)
+                        // the year, the pages and the genre each on a line of their own
+                        for (line in meta.filter { it.isNotEmpty() }) Text(line, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp), color = fg.copy(alpha = .78f), modifier = Modifier.padding(top = 4.dp))
                     }
                 }
                 if (pickCover && onCover != null) CoverPicker(b.title.ifBlank { noteTitle }, v("author"), onPick = onCover, onDismiss = { pickCover = false })
-                if (v("overview").isNotEmpty()) Text(v("overview"), maxLines = if (book) 8 else 6, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp), color = fg.copy(alpha = .78f), modifier = Modifier.padding(top = 16.dp))
+                // the overview (kept in the note's data for search and related notes) is not shown here: the page is for the reader's own words
                 OpenInRow(b, noteTitle, fg)
                 Notes("YOUR THOUGHTS", b.body, fg)
             }
@@ -336,7 +338,10 @@ private fun FilmTicket(b: Block, showTitle: Boolean, meta: List<String>, by: Str
             }
             if (has) {
                 Spacer(Modifier.width(14.dp))
-                PhotoImage(b.path!!, 500, false, block, Modifier.fillMaxHeight().aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)))
+                val ratio by androidx.compose.runtime.produceState(2f / 3f, b.path) {
+                    com.b72.keep_canvas.data.Images.load(b.path!!, 500)?.let { value = (it.width.toFloat() / it.height.coerceAtLeast(1)).coerceIn(.55f, .8f) }
+                }
+                PhotoImage(b.path!!, 500, false, block, Modifier.fillMaxHeight().aspectRatio(ratio).clip(RoundedCornerShape(18.dp)))
             }
         }
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 18.dp)) {

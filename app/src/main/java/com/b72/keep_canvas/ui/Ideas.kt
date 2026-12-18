@@ -2,6 +2,9 @@
 
 package com.b72.keep_canvas.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -82,7 +85,7 @@ fun IdeasStrip(ideas: List<Idea>, fg: Color, onAdd: (Idea) -> Unit, onDismiss: (
             modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(268.dp),
         ) { n ->
             val info = carouselItemDrawInfo
-            IdeaCard(n, ideas[n], onAdd, onDismiss, Modifier.fillMaxSize().maskClip(RoundedCornerShape(28.dp))) {
+            IdeaCard(n, ideas[n], onAdd, onDismiss, Modifier.fillMaxSize().maskClip(RoundedCornerShape(28.dp)), { info.maskRect }) {
                 (info.size / info.maxSize.coerceAtLeast(1f)).coerceIn(0f, 1f)
             }
         }
@@ -91,14 +94,19 @@ fun IdeasStrip(ideas: List<Idea>, fg: Color, onAdd: (Idea) -> Unit, onDismiss: (
 }
 
 @Composable
-private fun IdeaCard(n: Int, i: Idea, onAdd: (Idea) -> Unit, onDismiss: (Idea) -> Unit, modifier: Modifier, visible: () -> Float) {
+private fun IdeaCard(n: Int, i: Idea, onAdd: (Idea) -> Unit, onDismiss: (Idea) -> Unit, modifier: Modifier, mask: () -> androidx.compose.ui.geometry.Rect, visible: () -> Float) {
     val cs = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
     val shape = listOf(MaterialShapes.Cookie6Sided, MaterialShapes.Flower, MaterialShapes.Gem, MaterialShapes.Clover4Leaf, MaterialShapes.Bun)[n % 5].toShape()
     val ink = if (n % 2 == 0) cs.onSecondaryContainer else cs.onTertiaryContainer
     Box(modifier.background(if (n % 2 == 0) cs.secondaryContainer else cs.tertiaryContainer)) {
         // the shape stays; everything else fades as the card is cut off
-        Box(Modifier.padding(16.dp).size(40.dp).clip(shape).background(ink.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+        // the card is laid out at full size and cut by its mask, so on a narrowed card the shape slides from its place to the middle of what is left
+        Box(Modifier.padding(16.dp).offset {
+            val r = mask()
+            val t = 1f - visible().coerceIn(0f, 1f)
+            IntOffset((((r.center.x - 20.dp.toPx()) - 16.dp.toPx()) * t).roundToInt(), 0)
+        }.size(40.dp).clip(shape).background(ink.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
             Icon(iconFor(i.kind), null, Modifier.size(20.dp), tint = ink)
         }
         Column(Modifier.fillMaxSize().padding(16.dp).graphicsLayer { alpha = ((visible() - .72f) / .22f).coerceIn(0f, 1f) }) {

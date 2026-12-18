@@ -9,6 +9,18 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -43,10 +55,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.b72.keep_canvas.data.Images
 
+/** One button on the viewer's floating pill. [run] may return a short message to show for a moment. */
+class ViewerTool(val icon: ImageVector, val label: String, val active: Boolean = false, val run: () -> String?)
+
 /** Full-screen photos: swipe between them, pinch or double-tap to zoom, drag to look around when zoomed. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PhotoViewer(paths: List<String>, start: Int, onClose: () -> Unit) {
+fun PhotoViewer(paths: List<String>, start: Int, onClose: () -> Unit, tools: (Int) -> List<ViewerTool> = { emptyList() }, bar: Color = Color(0xFF2B2B2B), ink: Color = Color.White) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val pager = rememberPagerState(start.coerceIn(0, (paths.size - 1).coerceAtLeast(0))) { paths.size }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -55,10 +70,38 @@ fun PhotoViewer(paths: List<String>, start: Int, onClose: () -> Unit) {
                 onClose, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
                 colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = .45f), contentColor = Color.White),
             ) { Icon(Icons.Rounded.Close, "Close") }
-            if (paths.size > 1) Text(
-                "${pager.currentPage + 1} / ${paths.size}", color = Color.White, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
-            )
+            val list = tools(pager.currentPage)
+            var note by remember { mutableStateOf<String?>(null) }
+            androidx.compose.runtime.LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(2200); note = null } }
+            Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                note?.let {
+                    Text(
+                        it, color = Color.White, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(bottom = 12.dp).padding(horizontal = 24.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .6f)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+                if (paths.size > 1) Text(
+                    "${pager.currentPage + 1} / ${paths.size}", color = Color.White, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(bottom = if (list.isEmpty()) 0.dp else 12.dp),
+                )
+                if (list.isNotEmpty()) Row(
+                    Modifier.shadow(8.dp, CircleShape).clip(CircleShape).background(bar).padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (t in list) {
+                        Row(
+                            Modifier.clip(CircleShape).background(if (t.active) ink.copy(alpha = .16f) else Color.Transparent)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = t.label) { note = t.run() }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(t.icon, null, Modifier.size(20.dp), tint = ink)
+                            Spacer(Modifier.width(8.dp))
+                            Text(t.label, color = ink, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
         }
     }
 }

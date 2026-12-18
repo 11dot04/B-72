@@ -13,6 +13,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.Typeface
+import androidx.graphics.shapes.toPath
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -389,23 +390,57 @@ private fun objectLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Font
     under?.let { c.put(it, EDGE, y0 + caption.height + 10) }
 }
 
-/** The artwork full-bleed, with a solid panel of its own colour floating at the foot for the words. */
+/**
+ * The artwork inside a real Material shape, floating on a solid ground of its own colour, the words set straight on the ground.
+ * The shape follows the artwork, never chance: an arch for a tall photograph, a pill for a wide one, a soft rounded square for a
+ * cover or a poster (so nothing at its top or bottom is cut away).
+ */
 private fun panelLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts) {
-    if (art != null) c.drawBitmap(art, cropOf(art, W.toFloat(), H.toFloat()), Rect(0, 0, W, H), Paint(Paint.FILTER_BITMAP_FLAG))
-    else c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, W.toFloat(), H.toFloat(), tone.deep, tone.bright, Shader.TileMode.CLAMP) })
-    val m = 40f
-    val pad = 52f
-    val inner = (W - 2 * (m + pad)).toInt()
-    val title = block(t.title, sans(f, 64f, 780, -1), inner, 2)
-    val under = if (t.under.isEmpty()) null else block(t.under, sans(f, 34f, 450, 0xCCFFFFFF.toInt()), inner, 2)
-    val words = if (t.quote.isEmpty()) null else fit(t.quote, serif(f, 48f, -1), inner, 330, 48f, 32f)
-    val ph = pad * 2 + title.height + (under?.let { it.height + 8 } ?: 0) + (words?.let { it.height + 28 } ?: 0)
-    val box = RectF(m, H - m - ph, W - m, H - m)
-    c.drawRoundRect(box, 48f, 48f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tone.deep; setShadowLayer(40f, 0f, 12f, 0x66000000) })
-    var y = box.top + pad
-    c.put(title, m + pad, y); y += title.height + 8f
-    under?.let { c.put(it, m + pad, y); y += it.height }
-    words?.let { c.put(it, m + pad, y + 28f) }
+    c.drawColor(tone.deep)
+    val full = W - 2 * EDGE.toInt()
+    val cover = t.kind == Kind.Film || t.kind == Kind.Book || t.kind == Kind.Track
+    val ratio = if (art != null) art.height.toFloat() / art.width else 1f
+    val poly = when {
+        cover || art == null -> androidx.compose.material3.MaterialShapes.Square
+        ratio >= 1.1f -> androidx.compose.material3.MaterialShapes.Arch
+        ratio <= .9f -> androidx.compose.material3.MaterialShapes.Pill
+        else -> androidx.compose.material3.MaterialShapes.Square
+    }
+    val kick = block(kindLabel(t.kind), mono(f, 26f, tone.bright), full, 1)
+    val title = block(t.title, sans(f, 72f, 780, -1), full, 2)
+    val under = if (t.under.isEmpty()) null else block(t.under, sans(f, 34f, 450, 0xCCFFFFFF.toInt()), full, 2)
+    val words = if (t.quote.isEmpty()) null else fit(t.quote, serif(f, 48f, -1), full, 300, 48f, 32f)
+    val text = kick.height + 14 + title.height + (under?.let { it.height + 8 } ?: 0) + (words?.let { it.height + 26 } ?: 0)
+    val gap = 52f
+    // the shape takes what the words leave, up to a share of the card
+    val maxH = (H - 2 * EDGE - text - gap).coerceIn(H * .3f, H * .58f)
+    var sh = maxH
+    var sw = full.toFloat()
+    when (poly) {
+        androidx.compose.material3.MaterialShapes.Arch -> { sh = minOf(maxH, sw * 1.3f); sw = minOf(sw, sh / 1.15f) }
+        androidx.compose.material3.MaterialShapes.Pill -> { sh = minOf(maxH, sw * .55f) }
+        else -> { val r = ratio.coerceIn(.8f, 1.5f); sh = minOf(maxH, sw * r); sw = sh / r }
+    }
+    val top = EDGE
+    val rect = RectF((W - sw) / 2f, top, (W + sw) / 2f, top + sh)
+    val path = Path()
+    poly.toPath(path)
+    val bb = RectF()
+    path.computeBounds(bb, true)
+    val mx = android.graphics.Matrix()
+    mx.setRectToRect(bb, rect, android.graphics.Matrix.ScaleToFit.FILL)
+    path.transform(mx)
+    val lift = ColorUtils.blendARGB(tone.deep, 0xFF000000.toInt(), .25f)
+    c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lift; setShadowLayer(36f, 0f, 14f, 0x66000000) })
+    c.save()
+    c.clipPath(path)
+    if (art != null) c.drawBitmap(art, cropOf(art, rect.width(), rect.height()), rect, Paint(Paint.FILTER_BITMAP_FLAG))
+    c.restore()
+    var y = rect.bottom + gap
+    c.put(kick, EDGE, y); y += kick.height + 14f
+    c.put(title, EDGE, y); y += title.height + 8f
+    under?.let { c.put(it, EDGE, y); y += it.height }
+    words?.let { c.put(it, EDGE, y + 26f) }
 }
 
 /** A ticket torn along a dashed line: the cover and title above, the words and a barcode on the stub. */

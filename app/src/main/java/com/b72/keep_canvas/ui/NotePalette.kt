@@ -101,6 +101,15 @@ fun noteScheme(base: androidx.compose.material3.ColorScheme, pal: NotePalette, d
     )
 }
 
+/** The app's own surface, read outside a note's theme (inside it the surface is the page colour). */
+val LocalAppSurface = androidx.compose.runtime.compositionLocalOf { Color.Unspecified }
+
+/** The floating toolbar's colour: the note's hue at a lightness the page and its panels never take, so the bar is neither. */
+fun notePill(pal: NotePalette, dark: Boolean, fallback: Color): Color {
+    val s = pal.seed ?: return fallback
+    return toneH(s, 0f, if (dark) .40f else .66f, if (dark) .14f else .16f)
+}
+
 /** Puts [content] in the colours of one note's photo (or chosen colour); a note with neither keeps the app's theme. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @androidx.compose.runtime.Composable
@@ -110,6 +119,7 @@ fun NoteTheme(note: Note, content: @androidx.compose.runtime.Composable () -> Un
     val base = MaterialTheme.colorScheme
     val scheme = androidx.compose.runtime.remember(pal.seed, dark, base) { noteScheme(base, pal, dark) }
     androidx.compose.material3.MaterialExpressiveTheme(
-        colorScheme = scheme, motionScheme = MaterialTheme.motionScheme, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography, content = content,
+        colorScheme = scheme, motionScheme = MaterialTheme.motionScheme, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography,
+        content = { androidx.compose.runtime.CompositionLocalProvider(LocalAppSurface provides base.surface, content = content) },
     )
 }

@@ -37,7 +37,14 @@ object Backup {
             stickers = lib.stickers.map { s ->
                 val o = s as? JsonObject
                 val p = (o?.get("p") as? JsonPrimitive)?.content
-                if (o != null && p != null) JsonObject(o + ("p" to JsonPrimitive(f(p)))) else s
+                val src = (o?.get("src") as? JsonPrimitive)?.content
+                if (o != null && p != null) {
+                    // a stamp also keeps the photo it was cut from
+                    val m = o.toMutableMap()
+                    m["p"] = JsonPrimitive(f(p))
+                    if (src != null) m["src"] = JsonPrimitive(f(src))
+                    JsonObject(m)
+                } else s
             },
             placed = lib.placed.mapValues { (_, l) -> l.map { s -> if (s.k.startsWith("s:")) s.copy(k = "s:" + f(s.k.removePrefix("s:"))) else s } },
         )

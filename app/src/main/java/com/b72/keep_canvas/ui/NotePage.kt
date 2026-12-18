@@ -289,15 +289,39 @@ private fun NotePageBody(
     val top = 0.dp   // the card starts below the status bar
     val bottom = 0.dp
 
-    viewer?.let { v -> PhotoViewer(photos.mapNotNull { it.path }, v) { viewer = null } }
+    viewer?.let { v ->
+        val paths = photos.filter { it.path != null }
+        PhotoViewer(
+            paths.mapNotNull { it.path }, v, { viewer = null },
+            tools = { i ->
+                val pb = paths.getOrNull(i)
+                if (pb == null) emptyList() else listOfNotNull(
+                    if (repo != null) ViewerTool(Icons.Rounded.Draw, if (pb.data["ink"] != null) "Edit drawing" else "Draw") {
+                        viewer = null
+                        drawing = if (pb.data["ink"] != null) DrawJob(drawStateOf(pb), pb.id, null, false) else DrawJob(DrawState(), null, pb.path, false)
+                        null
+                    } else null,
+                    if (photos.size == 1 && pb.cutPath() != null) {
+                        val on = canPopOut(pb)
+                        ViewerTool(Icons.Rounded.AutoAwesome, "Pop out", on) {
+                            onSetData(pb.id, "pop", if (on) 0 else 1)
+                            val why = if (!on) popWhy(pb) else ""
+                            if (on) "Pop out off" else if (why.isNotEmpty() && pb.dbl("pop") == null) "Pop out on. It was left flat: $why" else "Pop out on"
+                        }
+                    } else null,
+                )
+            },
+            bar = notePill(pal, isAppDark(), MaterialTheme.colorScheme.surfaceContainerHighest), ink = MaterialTheme.colorScheme.onSurface,
+        )
+    }
     // The page is a card inset from the screen: grey all round (the status bar above it, a strip below it that holds undo, redo and the tag),
     // and the page's own colours only inside. The container transform grows a tile into this card, not into the whole screen.
     val inset = UiPrefs.noteInset.value == 1
     // outside the card: true black in the dark theme (so the page's own dark colours never melt into it), the surface in the light one;
     // a full-screen page has no frame, so the status bar and the bottom strip take the page's own colour
     // (inside the note's own theme the surface IS the page colour, so a photo note's frame is the page darkened a little instead, to stay a frame)
-    val frame = if (!inset) pal.bg else if (isAppDark()) Color.Black
-        else if (pal.seed != null) androidx.compose.ui.graphics.lerp(pal.bg, MaterialTheme.colorScheme.onSurface, .1f) else MaterialTheme.colorScheme.surface
+    val appSurface = LocalAppSurface.current.let { if (it == Color.Unspecified) MaterialTheme.colorScheme.surface else it }
+    val frame = if (!inset) pal.bg else if (isAppDark()) Color.Black else appSurface
     val side = if (inset) 8.dp else 0.dp
     val cardR = if (inset) 36.dp else 0.dp
     val frameA by shared.av.transition.animateFloat(transitionSpec = { tween(260) }, label = "frame") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
@@ -382,10 +406,12 @@ private fun NotePageBody(
                     val hPx = wPx * 1.2f
                     val frame = com.b72.keep_canvas.ui.popFrame(hero, wPx, hPx)
                     val s = com.b72.keep_canvas.ui.subjectIn(hero, wPx, hPx)
-                    val last = lay?.heights?.lastOrNull() ?: 0f
+                    // FitTitle draws every line in a box of 0.9 x its size (not the measured text height), and a script title is drawn another way altogether:
+                    // the shape may rise into the last box by a hair, never by a share of a taller measured line
+                    val last = if (isScriptTitle(title, note.layout)) 0f else (lay?.sizes?.lastOrNull() ?: 0f) * .9f
                     // the highest point of anything drawn (the shape's edge can sit above the subject) may rise into the title by a sliver of its last line, no more
                     val highest = minOf(frame.top, s?.top ?: frame.top)
-                    val lift = if (lay == null) highest * .6f else (highest + last * .14f).coerceIn(0f, hPx * .5f)
+                    val lift = if (lay == null) highest * .6f else (highest + last * .05f).coerceIn(0f, hPx * .5f)
                     val bottomPx = max(frame.bottom, s?.bottom ?: 0f) + with(density) { 12.dp.toPx() }
                     Box(Modifier.fillMaxWidth().height(with(density) { (bottomPx - lift).toDp() })) {
                         PopOut(
@@ -448,43 +474,10 @@ private fun NotePageBody(
                     modifier = Modifier.padding(bottom = 18.dp),
                 )
             }
-            if (photos.isNotEmpty() && (photos.size == 1 && photos[0].cutPath() != null || repo != null)) item(key = "photo-tools") {
-                val pb = photos[0]
-                val cut = photos.size == 1 && pb.cutPath() != null
-                val on = cut && canPopOut(pb)
-                var menu by remember { mutableStateOf(false) }
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 18.dp), horizontalAlignment = Alignment.End) {
-                    Box {
-                        androidx.compose.material3.FilledTonalButton(onClick = { menu = true }) {
-                            Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (photos.size == 1) "Photo" else "Photos")
-                        }
-                        GroupedMenu(menu, { menu = false }, listOfNotNull(
-                            MenuGroup("Photo", listOfNotNull(
-                                if (cut) MenuEntry(if (on) "Pop out: on" else "Pop out the subject", { menu = false; onSetData(pb.id, "pop", if (on) 0 else 1) }, Icons.Rounded.AutoAwesome) else null,
-                            )),
-                            if (repo != null) MenuGroup("Draw", photos.take(8).mapIndexed { i, p ->
-                                val n = if (photos.size > 1) " ${i + 1}" else ""
-                                if (p.data["ink"] != null) MenuEntry("Edit drawing$n", { menu = false; drawing = DrawJob(drawStateOf(p), p.id, null, false) }, Icons.Rounded.Draw)
-                                else MenuEntry("Draw over photo$n", { menu = false; drawing = DrawJob(DrawState(), null, p.path, false) }, Icons.Rounded.Draw)
-                            }) else null,
-                            MenuGroup(null, listOfNotNull(
-                                if (repo != null) MenuEntry("Remove photo", { menu = false; repo.removeBlock(note.id, pb.id) }, Icons.Rounded.DeleteOutline, tint = MaterialTheme.colorScheme.error) else null,
-                            )),
-                        ))
-                    }
-                    val why = if (cut) popWhy(pb) else ""
-                    if (cut && !on && why.isNotEmpty() && pb.dbl("pop") == null) Text(
-                        "Left flat automatically: $why",
-                        style = MaterialTheme.typography.labelSmall, color = pal.fg.copy(alpha = .6f), modifier = Modifier.padding(top = 6.dp, end = 4.dp),
-                    )
-                }
-            }
             item(key = "ai") { AiStrip(note, pal.fg, pal.primary, onAddTag, Modifier.padding(bottom = 18.dp), onTitle = onTitle) }
             for (b in note.blocks) {
                 if (b.kind == Kind.Audio) item(key = "au-${b.id}") { AudioPlayer(b, pal, { repo?.removeBlock(note.id, b.id) }, Modifier.padding(bottom = 14.dp)) }
-                else if (b.kind in com.b72.keep_canvas.data.RECORD_KINDS) item { RecSection(b, title, pal, w, onLyric = repo?.let { r -> { t: String -> r.setData(note.id, b.id, "lyric", kotlinx.serialization.json.JsonPrimitive(t)) } }, onData = repo?.let { r -> { k: String, v: kotlinx.serialization.json.JsonElement -> r.setData(note.id, b.id, k, v) } }, onCover = repo?.let { r -> { p: String -> r.setCover(note.id, b.id, p) } }, hero = recipeHero?.id == b.id) }
+                else if (b.kind in com.b72.keep_canvas.data.RECORD_KINDS) item { RecSection(b, title, pal, w, onLyric = repo?.let { r -> { t: String -> r.setData(note.id, b.id, "lyric", kotlinx.serialization.json.JsonPrimitive(t)) } }, onData = repo?.let { r -> { k: String, v: kotlinx.serialization.json.JsonElement -> r.setData(note.id, b.id, k, v) } }, onCover = repo?.let { r -> { p: String, e: Map<String, String> -> r.setCover(note.id, b.id, p, e) } }, hero = recipeHero?.id == b.id) }
                 else if (!hasContent(b, title)) Unit
                 else if (b.kind in setOf(Kind.Quote, Kind.Stat, Kind.Info, Kind.Poster)) item { TplCard(b, title, pal, Modifier.padding(bottom = 14.dp)) }
                 else if (b.kind in CARD_KINDS) item { BlockCard(b, title, pal, Modifier.padding(bottom = 14.dp)) }
@@ -582,7 +575,7 @@ private fun NotePageBody(
             expanded = barOpen,
             // neutral on purpose: the page takes its colours from the note, so the bar must not share them
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                toolbarContainerColor = notePill(pal, isAppDark(), MaterialTheme.colorScheme.surfaceContainerHighest),
                 toolbarContentColor = MaterialTheme.colorScheme.onSurface,
             ),
             // lifted off the page by a shadow, so it never merges with a panel of the same tone behind it

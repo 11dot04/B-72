@@ -24,6 +24,11 @@ object Images {
     /** Already-decoded bitmap, or null. Lets a composable start with the picture instead of a blank frame. */
     fun peek(path: String, targetWidth: Int): ImageBitmap? = cacheFor(targetWidth).get("$path@$targetWidth")
 
+    /** Forgets every size of one file, after the file was written over. */
+    fun evict(path: String) {
+        for (c in listOf(thumbs, big)) c.snapshot().keys.filter { it.startsWith("$path@") }.forEach { c.remove(it) }
+    }
+
     suspend fun load(path: String, targetWidth: Int): ImageBitmap? {
         val key = "$path@$targetWidth"
         val cache = cacheFor(targetWidth)

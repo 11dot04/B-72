@@ -102,6 +102,18 @@ $shown"""
             val t = s("t") ?: return@mapNotNull null
             Triple(t, s("q"), s("n"))
         }
-        return reply.lines().map { it.trim().trimStart('-', '*', '•', ' ').replace(Regex("^\\d+[.)]\\s*"), "") }.filter { it.length > 15 }.take(5).map { Triple(it, null, null) }
+        // not clean JSON (cut off, or a stray comma): read the fields out one by one, and never let JSON's own punctuation reach the note
+        val one = Regex("\"t\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+        val fields = one.findAll(reply).toList()
+        if (fields.isNotEmpty()) return fields.mapIndexed { i, m ->
+            val end = fields.getOrNull(i + 1)?.range?.first ?: reply.length
+            val seg = reply.substring(m.range.last, end)
+            fun un(x: String) = x.replace("\\\"", "\"").replace("\\n", " ").trim()
+            val q = Regex("\"q\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(reply.substring(maxOf(0, (fields.getOrNull(i - 1)?.range?.last ?: 0)), end))?.groupValues?.get(1)?.let(::un)
+            val n = Regex("\"n\"\\s*:\\s*\"?(\\d+)").find(seg)?.groupValues?.get(1)
+            Triple(un(m.groupValues[1]), q?.takeIf { it.isNotEmpty() }, n)
+        }.take(5)
+        return reply.lines().map { it.trim().trimStart('-', '*', '•', ' ').replace(Regex("^\\d+[.)]\\s*"), "") }
+            .filter { it.length > 15 && it.first() !in "\"{[}]" && !it.contains("\":") }.take(5).map { Triple(it, null, null) }
     }
 }

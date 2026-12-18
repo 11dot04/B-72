@@ -277,10 +277,39 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
         commit(l.copy(stickers = made + l.stickers))
     }
 
+    /** A stamp is an entry like any artifact's, with two more things in it: the kept photo it was cut from (its path) and where on it ("l,t,r,b" as fractions). */
+    fun addStamp(m: StampMade) {
+        val l = loaded?.library ?: return
+        val e = kotlinx.serialization.json.buildJsonObject {
+            put("i", JsonPrimitive(File(m.path).name)); put("p", JsonPrimitive(m.path))
+            put("src", JsonPrimitive(m.src)); put("crop", JsonPrimitive(m.crop.text())); put("v", JsonPrimitive(2))
+        }
+        commit(l.copy(stickers = listOf<kotlinx.serialization.json.JsonElement>(e) + l.stickers))
+    }
+
+    private fun editSticker(path: String, f: (Map<String, kotlinx.serialization.json.JsonElement>) -> Map<String, kotlinx.serialization.json.JsonElement>) {
+        val l = loaded?.library ?: return
+        commit(l.copy(stickers = l.stickers.map { e ->
+            val o = e as? kotlinx.serialization.json.JsonObject
+            if (o != null && (o["p"] as? JsonPrimitive)?.content == path) kotlinx.serialization.json.JsonObject(f(o)) else e
+        }))
+    }
+
+    /** Remembers where a stamp was cut from after it was cut again. */
+    fun setStampCrop(path: String, crop: StampCrop) = editSticker(path) { it + ("crop" to JsonPrimitive(crop.text())) }
+
+    /** Marks a stamp as one with the current look (an older one is cut again once, then marked). */
+    fun markStamp(path: String) = editSticker(path) { it + ("v" to JsonPrimitive(2)) }
+
+    private fun stampSource(l: Library, path: String): String? =
+        l.stickers.firstNotNullOfOrNull { e -> (e as? kotlinx.serialization.json.JsonObject)?.takeIf { (it["p"] as? JsonPrimitive)?.content == path }?.get("src")?.let { (it as? JsonPrimitive)?.content } }
+
     fun removeSticker(path: String) {
         val l = loaded?.library ?: return
+        val src = stampSource(l, path)
         commit(l.copy(placed = l.placed.mapValues { (_, v) -> v.filter { it.k != "s:$path" } }, stickers = l.stickers.filter { (it as? kotlinx.serialization.json.JsonObject)?.get("p")?.let { p -> (p as? JsonPrimitive)?.content } != path }))
         runCatching { File(path).delete() }
+        if (src != null) runCatching { File(src).delete() }
     }
 
     /** Removes an artifact like [removeSticker] and returns what brings it back: its file, its entry and the places it was put on canvases. */
@@ -288,11 +317,14 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
         val l = loaded?.library ?: return {}
         val saved = File(ctx.cacheDir, "undo-sticker-${System.nanoTime()}")
         runCatching { File(path).copyTo(saved, true) }
+        val srcName = stampSource(l, path)
+        val savedSrc = srcName?.let { File(ctx.cacheDir, "undo-sticker-src-${System.nanoTime()}").also { f -> runCatching { File(it).copyTo(f, true) } } }
         val entry = l.stickers.filter { (it as? kotlinx.serialization.json.JsonObject)?.get("p")?.let { p -> (p as? JsonPrimitive)?.content } == path }
         val spots = l.placed.mapValues { (_, v) -> v.filter { it.k == "s:$path" } }.filterValues { it.isNotEmpty() }
         removeSticker(path)
         return {
             runCatching { saved.copyTo(File(path), true) }
+            if (srcName != null && savedSrc != null) runCatching { savedSrc.copyTo(File(srcName), true); savedSrc.delete() }
             loaded?.library?.let { cur -> commit(cur.copy(stickers = cur.stickers + entry, placed = (cur.placed.keys + spots.keys).associateWith { k -> cur.placed[k].orEmpty() + spots[k].orEmpty() })) }
             runCatching { saved.delete() }
         }
@@ -305,9 +337,16 @@ class Repo(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     /** Gives a book or film a different cover; what was cut out of the old one no longer applies. */
-    fun setCover(noteId: String, blockId: String, path: String) {
+    /** A new cover; [edition] carries that edition's own title, author, publisher and page count (the year stays the book's first publication, the note's own words are never touched). */
+    fun setCover(noteId: String, blockId: String, path: String, edition: Map<String, String> = emptyMap()) {
         val n = note(noteId) ?: return
-        upsert(n.copy(blocks = n.blocks.map { if (it.id == blockId) it.copy(path = path, data = it.data.filterKeys { k -> k !in CUT_KEYS }) else it }))
+        upsert(n.copy(blocks = n.blocks.map {
+            if (it.id != blockId) it else {
+                val d = it.data.filterKeys { k -> k !in CUT_KEYS }.toMutableMap()
+                for ((k, v) in edition) if (k != "title") d[k] = kotlinx.serialization.json.JsonPrimitive(v)
+                it.copy(path = path, data = d, title = edition["title"] ?: it.title)
+            }
+        }))
     }
 
     /** Switches a note's text between plain and smart (poster) layout; the assistant re-reads it so the facts are fresh. */

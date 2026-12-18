@@ -7,6 +7,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,7 +75,17 @@ import com.b72.keep_canvas.data.Images
 import com.b72.keep_canvas.data.Loaded
 import com.b72.keep_canvas.data.Repo
 import com.b72.keep_canvas.data.imageDir
+import com.b72.keep_canvas.data.StampCrop
 import com.b72.keep_canvas.data.makeStickers
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -113,6 +124,9 @@ private val names = HashMap<String, String>()
 
 /** Bumped each time the assistant finishes naming an artifact, so names on screen are read again. */
 private val aiTick = androidx.compose.runtime.mutableIntStateOf(0)
+
+/** Bumped when a stamp's file is written over (cut again), so the picture on screen is read again. */
+private val stampTick = androidx.compose.runtime.mutableIntStateOf(0)
 
 /** Stamps are the artifacts a photo with no single subject becomes; everything else is a cut-out sticker. */
 private fun isStamp(path: String) = com.b72.keep_canvas.data.isStampFile(path.substringAfterLast('/'))
@@ -169,6 +183,36 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
     }
     val stickers = remember(paths) { paths.filter { !isStamp(it) } }
     val stamps = remember(paths) { paths.filter { isStamp(it) } }
+    // a stamp made from a photo remembers the kept photo and where it was cut; one made before that has neither and is cut again, once
+    val stampSrc = remember(loaded?.library?.stickers) {
+        val m = HashMap<String, Pair<String, StampCrop>>()
+        for (e in loaded?.library?.stickers.orEmpty()) {
+            val o = e as? JsonObject ?: continue
+            val p = (o["p"] as? JsonPrimitive)?.content ?: continue
+            val s = (o["src"] as? JsonPrimitive)?.content?.takeIf { File(it).exists() } ?: continue
+            val c = StampCrop.parse((o["crop"] as? JsonPrimitive)?.content) ?: continue
+            m[p] = s to c
+        }
+        m
+    }
+    val oldStamps = remember(loaded?.library?.stickers) {
+        loaded?.library?.stickers.orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject
+            val p = (o?.get("p") as? JsonPrimitive)?.content
+            if (o != null && p != null && isStamp(p) && o["v"] == null) p else null
+        }
+    }
+    LaunchedEffect(oldStamps) {
+        var any = false
+        for (p in oldStamps) if (com.b72.keep_canvas.data.recutOldStamp(p)) { Images.evict(p); repo.markStamp(p); any = true }
+        if (any) stampTick.intValue++
+    }
+    fun recut(p: String, c: StampCrop) {
+        val name = stampSrc[p]?.first ?: return
+        scope.launch {
+            if (com.b72.keep_canvas.data.recutStamp(p, File(name), c)) { Images.evict(p); repo.setStampCrop(p, c); stampTick.intValue++ }
+        }
+    }
     val placed = remember(paths, onCanvases) { paths.filter { onCanvases[it].orEmpty().isNotEmpty() } }
     val shown = when (tab) { 1 -> stamps; 2 -> placed; else -> stickers }
     fun make(uris: List<android.net.Uri>) {
@@ -182,7 +226,7 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
                 val tmp = repo.importPhoto(u, "stk${System.nanoTime()}") ?: continue
                 val r = makeStickers(tmp.path!!, imageDir(ctx))
                 if (r == null) unavailable = true
-                else if (r.isEmpty()) com.b72.keep_canvas.data.makeStamp(tmp.path!!, imageDir(ctx))?.let { repo.addStickers(listOf(it)); stampsMade++ }
+                else if (r.isEmpty()) com.b72.keep_canvas.data.makeStamp(tmp.path!!, imageDir(ctx))?.let { repo.addStamp(it); stampsMade++ }
                 else { repo.addStickers(r); made += r.size }
                 runCatching { File(tmp.path).delete() }
             }
@@ -210,7 +254,18 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
         shot = f
         cam.launch(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
     }
-    BackHandler(view != null) { view = null }
+    // the page follows the back gesture (it shrinks and slides a little as the finger moves, like the note pages), and closes on release
+    var backP by remember { mutableFloatStateOf(0f) }
+    androidx.activity.compose.PredictiveBackHandler(view != null) { events ->
+        try {
+            events.collect { backP = it.progress }
+            view = null
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            backP = 0f
+            throw e
+        }
+    }
+    LaunchedEffect(view) { if (view == null) backP = 0f }
     // the assistant, when it is installed, names the artifacts the labeller only has a coarse word for; each name is kept once made
     LaunchedEffect(stickers.size, com.b72.keep_canvas.data.Assistant.installed) {
         if (com.b72.keep_canvas.data.Assistant.installed) com.b72.keep_canvas.data.ArtifactAi.run(ctx.applicationContext, stickers) { aiTick.intValue++ }
@@ -264,8 +319,8 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
         androidx.compose.animation.AnimatedVisibility(visible = shownPage != null, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
           val p = shownPage ?: return@AnimatedVisibility
           val pageCtx = LocalShared.current?.let { SharedCtx(it.st, this) }
-          Box(Modifier.let { if (pageCtx != null) it.container(pageCtx, "art-$p", 28.dp) else it }.background(cs.surfaceContainerLow)) {
-            ArtifactPage(p, onCanvases[p].orEmpty(), onBack = { view = null }, onCanvas = { view = null; onCanvas(it) }, onDelete = {
+          Box(Modifier.graphicsLayer { val k = 1f - .1f * backP; scaleX = k; scaleY = k; translationX = backP * 24.dp.toPx(); alpha = 1f - .25f * backP }.let { if (pageCtx != null) it.container(pageCtx, "art-$p", 28.dp) else it }.background(cs.surfaceContainerLow)) {
+            ArtifactPage(p, onCanvases[p].orEmpty(), stamp = stampSrc[p], onRecut = { c -> recut(p, c) }, onBack = { view = null }, onCanvas = { view = null; onCanvas(it) }, onDelete = {
                 val undo = repo.removeStickerUndo(p); view = null
                 scope.launch { if (snack.showSnackbar("Artifact deleted", actionLabel = "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long) == androidx.compose.material3.SnackbarResult.ActionPerformed) undo() }
             }, onSaveCopy = { scope.launch { keepInGallery(ctx, File(p)); snack.showSnackbar(if (android.os.Build.VERSION.SDK_INT >= 29) "Saved to Pictures/B-72" else "Saving to the gallery needs Android 10 or newer") } })
@@ -300,7 +355,7 @@ private fun Case(modifier: Modifier, @Suppress("UNUSED_PARAMETER") accent: Color
 private fun Vitrine(path: String, tags: List<String>, grow: SharedCtx?, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
-    val img by produceState<ImageBitmap?>(Images.peek(path, 500), path) { value = Images.load(path, 500) }
+    val img by produceState<ImageBitmap?>(Images.peek(path, 500), path, stampTick.intValue) { value = Images.load(path, 500) }
     val name by produceState<String?>(names[path], path, aiTick.intValue) { value = nameOf(ctx, path) }
     val facts by produceState<Facts?>(null, path) { value = factsOf(path) }
     val kind = remember(path, aiTick.intValue) { com.b72.keep_canvas.data.ArtifactAi.get(ctx, path)?.kind?.takeIf { it.isNotBlank() } ?: if (isStamp(path)) "Stamp" else "Sticker" }
@@ -336,15 +391,80 @@ private suspend fun factsOf(path: String): Facts? = withContext(Dispatchers.IO) 
     Facts(o.outWidth, o.outHeight, f.length(), f.lastModified())
 }
 
+/**
+ * The head of a stamp's page: its photo with the hole it left, and the stamp itself on the paper below, straight under the hole. The stamp drops from
+ * the hole when the page opens. Dragging on the photo moves the hole and cuts the stamp again from there.
+ */
+@Composable
+private fun StampSpecimen(path: String, src: File, crop0: StampCrop, tick: Int, onRecut: (StampCrop) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val photo by produceState<ImageBitmap?>(null, src.path) { value = Images.load(src.path, 1200) }
+    val stamp by produceState<ImageBitmap?>(Images.peek(path, 900), path, tick) { value = Images.load(path, 900) }
+    var crop by remember(crop0) { mutableStateOf(crop0) }
+    val fall = remember(path) { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(path) { fall.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 90f)) }
+    val pb = photo
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainerHigh)) {
+        if (pb == null) Box(Modifier.fillMaxWidth().height(320.dp)) else BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val dens = LocalDensity.current
+            val pw = pb.width.toFloat()
+            val ph = pb.height.toFloat()
+            val wPx = with(dens) { maxWidth.toPx() }
+            val hPx = wPx / (pw / ph).coerceIn(.75f, 3f)
+            val s = maxOf(wPx / pw, hPx / ph)
+            val sNow by rememberUpdatedState(s)
+            // the photo fills its frame; when it is cropped to fit, the frame is centred on the hole so the hole is always in view
+            val dx = (wPx / 2f - (crop.l + crop.r) / 2f * pw * s).coerceIn(minOf(wPx - pw * s, 0f), 0f)
+            val dy = (hPx / 2f - (crop.t + crop.b) / 2f * ph * s).coerceIn(minOf(hPx - ph * s, 0f), 0f)
+            val hl = dx + crop.l * pw * s
+            val ht = dy + crop.t * ph * s
+            val hw = (crop.r - crop.l) * pw * s
+            val hh = (crop.b - crop.t) * ph * s
+            val outline = remember(hw.roundToInt(), hh.roundToInt()) { com.b72.keep_canvas.data.stampOutline(hw, hh).asComposePath() }
+            val restTop = hPx + with(dens) { 28.dp.toPx() }
+            Column(Modifier.fillMaxWidth()) {
+                Canvas(
+                    Modifier.fillMaxWidth().height(with(dens) { hPx.toDp() }).clipToBounds().pointerInput(pw, ph, wPx) {
+                        detectDragGestures(onDragEnd = { onRecut(crop) }) { change, drag ->
+                            change.consume()
+                            val w = crop.r - crop.l
+                            val h = crop.b - crop.t
+                            val nl = (crop.l + drag.x / (pw * sNow)).coerceIn(0f, 1f - w)
+                            val nt = (crop.t + drag.y / (ph * sNow)).coerceIn(0f, 1f - h)
+                            crop = StampCrop(nl, nt, nl + w, nt + h)
+                        }
+                    },
+                ) {
+                    drawImage(pb, dstOffset = IntOffset(dx.roundToInt(), dy.roundToInt()), dstSize = IntSize((pw * s).roundToInt(), (ph * s).roundToInt()))
+                    translate(hl, ht) { drawPath(outline, cs.surfaceContainerHigh) }
+                }
+                Box(Modifier.fillMaxWidth().height(with(dens) { (hh + 72.dp.toPx()).toDp() }).dotGrid(cs.onSurface.copy(alpha = .10f)), contentAlignment = Alignment.BottomCenter) {
+                    Text("DRAG ON THE PHOTO TO CUT IT AGAIN", style = Mono10, color = cs.onSurfaceVariant.copy(alpha = .6f), modifier = Modifier.padding(bottom = 12.dp))
+                }
+            }
+            stamp?.let { b ->
+                val t = fall.value
+                val top = restTop + (ht - restTop) * t
+                val settled = (1f - t.coerceIn(0f, 1f))
+                val tilt = ((path.hashCode() % 7) - 3) * 1.1f * settled
+                Box(Modifier.offset { IntOffset(hl.roundToInt(), top.roundToInt()) }.size(with(dens) { hw.toDp() }, with(dens) { hh.toDp() }).graphicsLayer { rotationZ = tilt }) {
+                    Image(b, null, Modifier.fillMaxSize().offset(4.dp, 6.dp), contentScale = ContentScale.FillBounds, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.Black.copy(alpha = .22f * settled)))
+                    Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                }
+            }
+        }
+    }
+}
+
 /** One artifact on a page of its own: on a flat tile you can drag to tilt, with its details card and the catalogue notes under it. */
 @Composable
-private fun ArtifactPage(path: String, tags: List<String>, onBack: () -> Unit, onCanvas: (String) -> Unit, onDelete: () -> Unit, onSaveCopy: () -> Unit) {
+private fun ArtifactPage(path: String, tags: List<String>, stamp: Pair<String, StampCrop>?, onRecut: (StampCrop) -> Unit, onBack: () -> Unit, onCanvas: (String) -> Unit, onDelete: () -> Unit, onSaveCopy: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val img by produceState<ImageBitmap?>(Images.peek(path, 900), path) { value = Images.load(path, 900) }
+    val img by produceState<ImageBitmap?>(Images.peek(path, 900), path, stampTick.intValue) { value = Images.load(path, 900) }
     val name by produceState<String?>(names[path], path, aiTick.intValue) { value = nameOf(ctx, path) }
-    val facts by produceState<Facts?>(null, path) { value = factsOf(path) }
+    val facts by produceState<Facts?>(null, path, stampTick.intValue) { value = factsOf(path) }
     val colours by produceState<List<Int>>(emptyList(), path) { value = swatches(path) }
     val info = aiTick.intValue.let { com.b72.keep_canvas.data.ArtifactAi.get(ctx, path) }
     var confirm by remember { mutableStateOf(false) }
@@ -366,7 +486,7 @@ private fun ArtifactPage(path: String, tags: List<String>, onBack: () -> Unit, o
             }
         }
         // drag to turn the object and look at it from the side
-        Case(Modifier.fillMaxWidth().height(400.dp), cs.primary) {
+        if (stamp != null) StampSpecimen(path, File(stamp.first), stamp.second, stampTick.intValue, onRecut) else Case(Modifier.fillMaxWidth().height(400.dp), cs.primary) {
             // dotted paper and the object above it with a hard shadow, tilting as you drag
             Box(Modifier.fillMaxSize().dotGrid(cs.onSurface.copy(alpha = .10f)))
             Box(
@@ -398,7 +518,7 @@ private fun ArtifactPage(path: String, tags: List<String>, onBack: () -> Unit, o
             val f = facts
             val shown = listOfNotNull(
                 "ACCESSION" to accession(path, f?.made),
-                "MEDIUM" to (if (isStamp(path)) "Photograph, cut to a shape with a white border" else "Photograph, die-cut with a white border"),
+                "MEDIUM" to (if (isStamp(path)) (if (stamp != null) "Detail of a photograph, perforated" else "Photograph, perforated") else "Photograph, die-cut with a white border"),
                 f?.let { "DIMENSIONS" to "${it.w} \u00d7 ${it.h} px" },
                 f?.let { "ACQUIRED" to java.time.Instant.ofEpochMilli(it.made).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH)) },
                 "CONDITION" to "Preserved as made",

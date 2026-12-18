@@ -131,9 +131,9 @@ fun ChosenTags(tags: List<String>, label: String?, pal: NotePalette, onRemove: (
     var all by remember { mutableStateOf(false) }
     val showAll = all && tags.size > 1
     @Composable fun chip(t: String) = InputChip(
-        selected = false, onClick = { onOpen(t) }, label = { Text(t) },
+        selected = true, onClick = { onOpen(t) }, label = { Text(t) },
         trailingIcon = { Icon(Icons.Rounded.Close, "Remove $t", Modifier.size(18.dp).clickable { onRemove(t) }) },
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(50), border = null,
     )
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

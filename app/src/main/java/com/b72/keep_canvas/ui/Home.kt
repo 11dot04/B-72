@@ -110,6 +110,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.rounded.Search
@@ -677,7 +678,14 @@ private fun Tile(n: Note, shared: SharedCtx, grow: Boolean = true, onClick: () -
             .fillMaxWidth()
             .scale(press)
             .graphicsLayer { rotationZ = if (n.starred) (seedMod(n.id, 5) - 2) * 1.1f + 1.4f else 0f }
-            .aspectRatio((1 / ratio).toFloat())
+            .then(
+                if (n.cover != null) Modifier.aspectRatio((1 / ratio).toFloat())
+                // a note with no picture fits its words: never shorter than about half its width, never taller than its usual tile
+                else Modifier.layout { m, c ->
+                    val p = m.measure(c.copy(minHeight = (c.maxWidth * .55f).toInt(), maxHeight = (c.maxWidth * ratio).toInt()))
+                    layout(p.width, p.height) { p.place(0, 0) }
+                },
+            )
             .then(if (grow && Opening.revisit != n.id) Modifier.container(shared, "card-${n.id}", 18.dp) else Modifier)
             .clip(TileShape)
             .background(bg)
@@ -693,7 +701,7 @@ private fun Tile(n: Note, shared: SharedCtx, grow: Boolean = true, onClick: () -
                 contentAlignment = Alignment.Center,
             ) { Icon(if (hasTrip) Icons.Rounded.Train else Icons.Rounded.Checklist, null, Modifier.size(16.dp), tint = cs.onSurface) }
         } else {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 if (t.isNotEmpty()) FitTitle(t, fg, n.id, Modifier, maxLines = 3, style = n.layout)
                 Spacer(Modifier.height(10.dp))
                 Preview(n, fg)

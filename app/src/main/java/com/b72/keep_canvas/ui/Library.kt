@@ -126,63 +126,6 @@ private fun subjectAlign(b: Block): Alignment {
     return if (ar >= 1f) BiasAlignment(2 * f(cx, ar) - 1f, 0f) else BiasAlignment(0f, 2 * f(cy, 1f / ar) - 1f)
 }
 
-/** A picture turned into two tones: its darks become [ink], its lights [paper]. */
-private fun duotone(ink: androidx.compose.ui.graphics.Color, paper: androidx.compose.ui.graphics.Color): androidx.compose.ui.graphics.ColorFilter {
-    val lr = .2126f; val lg = .7152f; val lb = .0722f
-    fun row(i: Float, p: Float) = floatArrayOf((p - i) * lr, (p - i) * lg, (p - i) * lb, 0f, i * 255f)
-    val r = row(ink.red, paper.red); val g = row(ink.green, paper.green); val b = row(ink.blue, paper.blue)
-    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(r + g + b + floatArrayOf(0f, 0f, 0f, 1f, 0f)))
-}
-
-/** A record in the colours of its cover: a flat disc, the cover as a duotone label, a spindle hole. [bold] flips which tone is the disc. */
-@Composable
-private fun Vinyl(b: Block, bold: Boolean, modifier: Modifier) {
-    val art = b.path
-    val hue by androidx.compose.runtime.produceState(seedOf(b.id) % 360f, art) { art?.let { p -> hueOfPhoto(p)?.let { value = it } } }
-    fun c(s: Float, l: Float) = androidx.compose.ui.graphics.Color.hsl(((hue % 360f) + 360f) % 360f, s, l)
-    val disc = if (bold) c(.78f, .56f) else c(.3f, .15f)
-    val paper = if (bold) c(.75f, .95f) else c(.8f, .62f)
-    val deep = if (bold) c(.85f, .32f) else c(.5f, .1f)
-    val line = if (bold) androidx.compose.ui.graphics.Color.Black.copy(alpha = .10f) else androidx.compose.ui.graphics.Color.White.copy(alpha = .10f)
-    Box(modifier, contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val ct = center; val r = size.minDimension / 2
-            val white = androidx.compose.ui.graphics.Color.White
-            val hair = androidx.compose.ui.graphics.drawscope.Stroke(.8.dp.toPx())
-            drawCircle(disc, r, ct)
-            // the pressing: a smooth lead-in at the edge, then rings of fine grooves with a few wider gaps where the tracks end
-            val inner = r * .42f * 1.1f; val outer = r * .955f
-            for (k in 0..58) {
-                val rr = inner + (outer - inner) * k / 58f
-                val gap = k % 14 == 0
-                drawCircle(if (gap) deep.copy(alpha = .55f) else line.copy(alpha = .35f + (k * 37 % 7) / 14f), rr, ct, style = if (gap) androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()) else hair)
-            }
-            // light catching the grooves: two opposite wedges, soft at both sides
-            drawCircle(
-                androidx.compose.ui.graphics.Brush.sweepGradient(
-                    0f to androidx.compose.ui.graphics.Color.Transparent, .07f to white.copy(alpha = .2f), .14f to androidx.compose.ui.graphics.Color.Transparent,
-                    .5f to androidx.compose.ui.graphics.Color.Transparent, .57f to white.copy(alpha = .2f), .64f to androidx.compose.ui.graphics.Color.Transparent,
-                    1f to androidx.compose.ui.graphics.Color.Transparent, center = ct,
-                ), r * .97f, ct,
-            )
-            // the bevelled edge
-            drawCircle(white.copy(alpha = .16f), r - .7.dp.toPx(), ct, style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx()))
-            drawCircle(androidx.compose.ui.graphics.Color.Black.copy(alpha = .28f), r * .965f, ct, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-        }
-        Box(Modifier.fillMaxSize(.42f).clip(CircleShape).background(paper), contentAlignment = Alignment.Center) {
-            if (art != null) {
-                val img by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, art) { value = com.b72.keep_canvas.data.Images.load(art, 400) }
-                img?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop, colorFilter = duotone(deep, paper)) }
-            }
-        }
-        // the ring the label sits in, and the spindle hole
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize(.44f)) {
-            drawCircle(androidx.compose.ui.graphics.Color.Black.copy(alpha = .3f), size.minDimension / 2, center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
-        }
-        Box(Modifier.size(11.dp).clip(CircleShape).background(disc).border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = .3f), CircleShape))
-    }
-}
-
 /** A shape part-way between two polygons, fitted to whatever frame it is clipped to. */
 private class MorphShape(val morph: androidx.graphics.shapes.Morph, val progress: Float) : Shape {
     override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
@@ -291,7 +234,7 @@ private fun FilmItem(b: Block, p: Float, h: androidx.compose.ui.unit.Dp, no: Int
 
 /** A record keeps spinning while it is the one in the middle, and settles to a stop when it is set aside. */
 @Composable
-private fun TrackItem(b: Block, look: Int, focused: Boolean, p: Float, h: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+private fun TrackItem(b: Block, focused: Boolean, p: Float, h: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val angle = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(focused) {
@@ -304,10 +247,10 @@ private fun TrackItem(b: Block, look: Int, focused: Boolean, p: Float, h: androi
         }
     }
     val m = Modifier.width(220.dp).height(h).graphicsLayer { val k = .8f + .2f * p; scaleX = k; scaleY = k; rotationZ = angle.value }
-    if (look == 0) Box(m.clip(CircleShape).background(cs.primaryContainer).clickable(onClickLabel = "Open", onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(m.clip(CircleShape).background(cs.primaryContainer).clickable(onClickLabel = "Open", onClick = onClick), contentAlignment = Alignment.Center) {
         if (b.path != null) PhotoImage(b.path, 600, false, cs.primary, Modifier.fillMaxSize()) else Icon(Icons.Rounded.MusicNote, null, Modifier.size(56.dp), tint = cs.onPrimaryContainer)
-        Box(Modifier.size(34.dp).clip(CircleShape).background(cs.surface))
-    } else Vinyl(b, look == 1, m.clickable(onClickLabel = "Open", onClick = onClick))
+        Box(Modifier.size(33.dp).clip(CircleShape).background(cs.surface))
+    }
 }
 
 /** A dish sits as a plain round plate and, in the middle, morphs into its own expressive shape. */
@@ -410,7 +353,7 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
                         when (b.kind) {
                             Kind.Book -> BookItem(b, pr, h, go)
                             Kind.Film -> FilmItem(b, pr, h, items.size - i, go)
-                            Kind.Track -> TrackItem(b, slot % 3, focused, pr, h, go)
+                            Kind.Track -> TrackItem(b, focused, pr, h, go)
                             Kind.Recipe -> RecipeItem(b, slot, pr, h, go)
                             else -> Box(
                                 Modifier.width(220.dp).height(h).graphicsLayer { val k = .84f + .16f * pr; scaleX = k; scaleY = k; rotationZ = (1f - pr) * (if (i % 2 == 0) -5f else 5f) }
