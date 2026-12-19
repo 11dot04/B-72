@@ -3,6 +3,7 @@
 package com.b72.keep_canvas.ui
 
 import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
@@ -41,6 +42,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,13 +101,18 @@ private fun IdeaCard(n: Int, i: Idea, onAdd: (Idea) -> Unit, onDismiss: (Idea) -
     val cs = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
     val shape = listOf(MaterialShapes.Cookie6Sided, MaterialShapes.Flower, MaterialShapes.Gem, MaterialShapes.Clover4Leaf, MaterialShapes.Bun)[n % 5].toShape()
-    val ink = if (n % 2 == 0) cs.onSecondaryContainer else cs.onTertiaryContainer
-    Box(modifier.background(if (n % 2 == 0) cs.secondaryContainer else cs.tertiaryContainer)) {
-        // the shape stays; everything else fades as the card is cut off
-        // the card is laid out at full size and cut by its mask, so on a narrowed card the shape slides from its place to the middle of what is left
+    val ink = cs.onTertiaryContainer
+    var full by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    Box(modifier.background(cs.tertiaryContainer).onSizeChanged { full = it.width.toFloat() }) {
+        // the shape stays; everything else fades as the card is cut off.
+        // The card is laid out at its full width and cut by its mask, so on a narrowed card the shape slides from its place at the start of
+        // the full card to the middle of the part still showing. How narrow the card is comes from the mask against the full width, not from
+        // the text's fade; a mask that does not make sense against the card (outside it, or empty) leaves the shape where it is.
         Box(Modifier.padding(16.dp).offset {
             val r = mask()
-            val t = 1f - visible().coerceIn(0f, 1f)
+            val w = full
+            val sane = w > 0f && r.width > 1f && r.left >= -1f && r.right <= w + 1f
+            val t = if (sane) (1f - r.width / w).coerceIn(0f, 1f) else 0f
             IntOffset((((r.center.x - 20.dp.toPx()) - 16.dp.toPx()) * t).roundToInt(), 0)
         }.size(40.dp).clip(shape).background(ink.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
             Icon(iconFor(i.kind), null, Modifier.size(20.dp), tint = ink)

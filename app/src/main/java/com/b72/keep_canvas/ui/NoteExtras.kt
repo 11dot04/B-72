@@ -285,8 +285,7 @@ fun RelatedMosaic(from: String, related: List<Note>, pal: NotePalette, onOpen: (
     val cs = MaterialTheme.colorScheme
     // tertiary container suits a page tinted from a photo; on a page in the plain system colours (and toned-down themes)
     // it is too close to the page, so the panel steps up to the solid tertiary instead
-    val close = kotlin.math.abs(pal.bg.luminance() - cs.tertiaryContainer.luminance()) < .08f
-    val panel = if (close) androidx.compose.ui.graphics.lerp(cs.tertiaryContainer, cs.onSurface, .1f) else cs.tertiaryContainer
+    val panel = cs.tertiaryContainer
     val ink = cs.onTertiaryContainer
     val head = flexStyle(40.sp, wght = 360, wdth = 52f, lh = 1f)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(panel).padding(vertical = 18.dp)) {
@@ -294,24 +293,26 @@ fun RelatedMosaic(from: String, related: List<Note>, pal: NotePalette, onOpen: (
             Text("RELATED", style = head, color = ink)
             Text("NOTES", style = head, color = ink)
         }
-        // the uncontained carousel: cards keep their size and the panel's own edge cuts them. The inset is on the carousel itself, not its
-        // contentPadding: the carousel leaves the end padding out of how far it can scroll, which left the last card stuck partly out of the panel
-        androidx.compose.material3.carousel.HorizontalUncontainedCarousel(
-            state = androidx.compose.material3.carousel.rememberCarouselState { related.size },
-            itemWidth = 160.dp,
-            itemSpacing = 10.dp,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp),
+        // a row of cards that runs the panel's full width: the panel's own edge cuts them as they pass, and the row's padding gives the first
+        // and the LAST card the same 16 dp from the edge (a lazy row counts its end padding in how far it scrolls; the carousel did not)
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        androidx.compose.foundation.lazy.LazyRow(
+            state = row,
+            flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(row),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(196.dp),
-        ) { i ->
-            val info = carouselItemDrawInfo
-            // the share of the card still showing: its words are put away while it is cut by an edge
-            // the carousel runs the panel's full width, so cards leave through its edge; the last card's slot carries a gap of its own,
-            // since the carousel ignores end padding when it works out how far it can scroll
-            Box(Modifier.fillMaxSize().maskClip(RoundedCornerShape(26.dp))) {
-                RelatedTile(
-                    from, related[i], ink, onOpen,
-                    Modifier.fillMaxSize().padding(end = if (i == related.lastIndex) 16.dp else 0.dp).clip(RoundedCornerShape(26.dp)),
-                ) { info.maskRect.width / info.size.coerceAtLeast(1f) }
+        ) {
+            items(related.size, key = { related[it].id }) { i ->
+                // the share of the card still showing: its words are put away while the panel's edge cuts it
+                val share = {
+                    val it = row.layoutInfo.visibleItemsInfo.firstOrNull { v -> v.index == i }
+                    if (it == null) 0f else {
+                        val vw = row.layoutInfo.viewportEndOffset
+                        ((minOf(it.offset + it.size, vw) - maxOf(it.offset, 0)).toFloat() / it.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    }
+                }
+                RelatedTile(from, related[i], ink, onOpen, Modifier.width(160.dp).fillMaxHeight().clip(RoundedCornerShape(26.dp)), share)
             }
         }
     }

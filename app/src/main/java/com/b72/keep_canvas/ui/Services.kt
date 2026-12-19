@@ -19,6 +19,11 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -64,7 +69,8 @@ fun ServicesSheet(repo: Repo, onClose: () -> Unit) {
         busy = true; list = Spotify.load(ctx, source); busy = false
     }
     ModalBottomSheet(onClose) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+        // scrolls, and rises above the keyboard, so the field being typed in and what it finds stay in view
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             Text("Connected apps", style = flexStyle(androidx.compose.ui.unit.TextUnit(30f, androidx.compose.ui.unit.TextUnitType.Sp), wght = 720, rond = 40f))
             Text(
                 "Share an activity from Strava, Garmin, Komoot or AllTrails, or a song, album or playlist from Spotify, to B-72 and it becomes a card with the numbers. Places from Google Maps and videos from YouTube arrive as link cards.",
@@ -109,11 +115,30 @@ fun ServicesSheet(repo: Repo, onClose: () -> Unit) {
             }
             var tq by remember { mutableStateOf("") }
             var found by remember { mutableStateOf<List<Team>>(emptyList()) }
+            var searching by remember { mutableStateOf(false) }
+            var said by remember { mutableStateOf("") }
+            val results = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+            fun runSearch() {
+                val q = tq.trim()
+                if (q.isEmpty() || searching) return
+                scope.launch {
+                    searching = true; said = ""
+                    val r = Follow.search(q)
+                    searching = false
+                    if (r == null) { found = emptyList(); said = "Couldn't reach the sports service. Check the connection and try again." }
+                    else { found = r; if (r.isEmpty()) said = "No team found for \u201C$q\u201D." }
+                    runCatching { results.bringIntoView() }
+                }
+            }
             OutlinedTextField(
                 tq, { tq = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text("Find a team (Arsenal, Mumbai Indians, Lakers…)") },
+                trailingIcon = { IconButton({ runSearch() }, enabled = tq.isNotBlank() && !searching) { Icon(Icons.Rounded.Search, "Search") } },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { scope.launch { found = Follow.search(tq) } }),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { runSearch() }),
             )
+            Column(Modifier.fillMaxWidth().bringIntoViewRequester(results)) {
+                if (searching) LoadingIndicator(Modifier.padding(12.dp).size(32.dp).align(Alignment.CenterHorizontally))
+                if (said.isNotEmpty()) Text(said, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
             for (t in found.take(6)) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(t.name, style = MaterialTheme.typography.titleSmall)
@@ -121,6 +146,7 @@ fun ServicesSheet(repo: Repo, onClose: () -> Unit) {
                 }
                 val on = followed.any { it.id == t.id }
                 FilledTonalIconButton({ if (!on) Follow.follow(ctx, t) }) { Icon(if (on) Icons.Rounded.Check else Icons.Rounded.Add, if (on) "Following" else "Follow") }
+            }
             }
             Spacer(Modifier.height(8.dp))
         }

@@ -640,14 +640,14 @@ private fun FeatureTile(n: Note, shared: SharedCtx, grow: Boolean = true, onClic
                 }
             }
         } else {
-            Column(Modifier.fillMaxWidth().heightIn(min = 240.dp).padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            // as tall as its words need (the date above, the words below), no longer held open to a fixed height
+            Column(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Meta(n, fg.copy(alpha = .65f))
                     Icon(Icons.Rounded.ArrowOutward, null, Modifier.size(20.dp), tint = fg)
                 }
-                Column(Modifier.padding(top = 28.dp)) {
+                Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (t.isNotEmpty()) FitTitle(t, fg, n.id, Modifier, maxLines = 3, style = n.layout)
-                    Spacer(Modifier.height(12.dp))
                     Preview(n, fg)
                 }
             }
@@ -701,9 +701,9 @@ private fun Tile(n: Note, shared: SharedCtx, grow: Boolean = true, onClick: () -
                 contentAlignment = Alignment.Center,
             ) { Icon(if (hasTrip) Icons.Rounded.Train else Icons.Rounded.Checklist, null, Modifier.size(16.dp), tint = cs.onSurface) }
         } else {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            // centred in the tile, so a short note has the same space above its words as below; the gap between the title and the preview exists only when both do
+            Column(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (t.isNotEmpty()) FitTitle(t, fg, n.id, Modifier, maxLines = 3, style = n.layout)
-                Spacer(Modifier.height(10.dp))
                 Preview(n, fg)
             }
         }

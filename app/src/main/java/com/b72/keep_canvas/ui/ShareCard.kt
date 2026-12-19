@@ -390,57 +390,90 @@ private fun objectLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Font
     under?.let { c.put(it, EDGE, y0 + caption.height + 10) }
 }
 
+/** Google Sans Flex with its rounded axis turned up: the card's own voice. */
+private fun flexRound(f: Fonts, size: Float, wght: Int, color: Int, wdth: Int = 100) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = f.sans; fontVariationSettings = "'wght' $wght, 'wdth' $wdth, 'ROND' 100"; textSize = size; this.color = color
+}
+
 /**
- * The artwork inside a real Material shape, floating on a solid ground of its own colour, the words set straight on the ground.
- * The shape follows the artwork, never chance: an arch for a tall photograph, a pill for a wide one, a soft rounded square for a
- * cover or a poster (so nothing at its top or bottom is cut away).
+ * Panel: a Material card. The coloured ground carries one big rounded surface; on it the artwork sits in a real Material shape chosen by its
+ * proportions (never by chance), the title is set large in rounded Google Sans Flex, the maker sits in a tonal pill and the words in a
+ * rounded tonal container of their own.
  */
 private fun panelLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts) {
-    c.drawColor(tone.deep)
-    val full = W - 2 * EDGE.toInt()
-    val cover = t.kind == Kind.Film || t.kind == Kind.Book || t.kind == Kind.Track
-    val ratio = if (art != null) art.height.toFloat() / art.width else 1f
-    val poly = when {
-        cover || art == null -> androidx.compose.material3.MaterialShapes.Square
-        ratio >= 1.1f -> androidx.compose.material3.MaterialShapes.Arch
-        ratio <= .9f -> androidx.compose.material3.MaterialShapes.Pill
-        else -> androidx.compose.material3.MaterialShapes.Square
+    val ms = androidx.compose.material3.MaterialShapes
+    val ground = tone.deep
+    val surface = ColorUtils.blendARGB(tone.pale, 0xFFFFFFFF.toInt(), .4f)
+    val ink = ColorUtils.blendARGB(tone.deep, 0xFF000000.toInt(), .55f)
+    val tonal = ColorUtils.setAlphaComponent(tone.bright, 70)
+    c.drawColor(ground)
+    val m = 44f
+    val pad = 60f
+    val card = RectF(m, m, W - m, H - m)
+    c.drawRoundRect(card, 104f, 104f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = surface })
+    val full = (card.width() - 2 * pad).toInt()
+    val x0 = card.left + pad
+
+    fun pill(text: String, y: Float, size: Float, wght: Int): Float {
+        val l = block(text.uppercase(), flexRound(f, size, wght, ink, 105).apply { letterSpacing = .06f }, full - 56, 1)
+        val w = l.getLineWidth(0) + 56f
+        val h = l.height + 28f
+        c.drawRoundRect(RectF(x0, y, x0 + w, y + h), h / 2, h / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tonal })
+        c.put(l, x0 + 28f, y + 14f)
+        return h
     }
-    val kick = block(kindLabel(t.kind), mono(f, 26f, tone.bright), full, 1)
-    val title = block(t.title, sans(f, 72f, 780, -1), full, 2)
-    val under = if (t.under.isEmpty()) null else block(t.under, sans(f, 34f, 450, 0xCCFFFFFF.toInt()), full, 2)
-    val words = if (t.quote.isEmpty()) null else fit(t.quote, serif(f, 48f, -1), full, 300, 48f, 32f)
-    val text = kick.height + 14 + title.height + (under?.let { it.height + 8 } ?: 0) + (words?.let { it.height + 26 } ?: 0)
-    val gap = 52f
-    // the shape takes what the words leave, up to a share of the card
-    val maxH = (H - 2 * EDGE - text - gap).coerceIn(H * .3f, H * .58f)
-    var sh = maxH
-    var sw = full.toFloat()
-    when (poly) {
-        androidx.compose.material3.MaterialShapes.Arch -> { sh = minOf(maxH, sw * 1.3f); sw = minOf(sw, sh / 1.15f) }
-        androidx.compose.material3.MaterialShapes.Pill -> { sh = minOf(maxH, sw * .55f) }
-        else -> { val r = ratio.coerceIn(.8f, 1.5f); sh = minOf(maxH, sw * r); sw = sh / r }
+
+    val kindText = kindLabel(t.kind)
+    val title = fit(t.title, flexRound(f, 104f, 820, ink, 112), full, 330, 104f, 52f)
+    val words = if (t.quote.isEmpty()) null else fit(t.quote, flexRound(f, 40f, 480, ink), full - 72, 250, 40f, 28f)
+    val kindH = 26f * 1.4f + 28f
+    val underH = if (t.under.isEmpty()) 0f else 26f * 1.4f + 28f + 18f
+    val wordsH = words?.let { it.height + 72f + 28f } ?: 0f
+    val used = kindH + 30f + title.height + 20f + underH + wordsH
+    val room = card.height() - 2 * pad - used - 36f
+    var y = card.top + pad
+    pill(kindText, y, 26f, 650)
+    y += kindH + 30f
+    if (art != null) {
+        val cover = t.kind == Kind.Film || t.kind == Kind.Book || t.kind == Kind.Track
+        val ratio = art.height.toFloat() / art.width
+        val pick = java.util.Random(t.title.hashCode().toLong()).nextInt(3)
+        // arches for tall photographs, pills for wide ones, near-round cookies for covers and sleeves (they keep every corner that matters),
+        // and for a square-ish photograph one of a few regular shapes, the same one every time for the same title
+        val poly = when {
+            cover -> if (pick == 0) ms.Cookie12Sided else if (pick == 1) ms.Cookie9Sided else ms.Cookie12Sided
+            ratio >= 1.15f -> ms.Arch
+            ratio <= .75f -> ms.Pill
+            ratio <= .9f -> ms.Oval
+            else -> listOf(ms.Cookie9Sided, ms.Clover4Leaf, ms.Flower)[pick]
+        }
+        val maxH = room.coerceIn(H * .24f, H * .5f)
+        var sw = full.toFloat()
+        var sh: Float
+        if (cover || (ratio > .9f && ratio < 1.15f)) { val r = if (cover) ratio.coerceIn(1f, 1.5f) else 1f; sh = minOf(maxH, sw * r); sw = sh / r }
+        else if (poly === ms.Arch) { sh = minOf(maxH, sw * 1.2f); sw = minOf(sw, sh / 1.1f) }
+        else { sh = minOf(maxH, sw * .62f) }
+        val rect = RectF(card.centerX() - sw / 2f, y, card.centerX() + sw / 2f, y + sh)
+        val path = Path()
+        poly.toPath(path)
+        val bb = RectF()
+        path.computeBounds(bb, true)
+        val mx = android.graphics.Matrix()
+        mx.setRectToRect(bb, rect, android.graphics.Matrix.ScaleToFit.FILL)
+        path.transform(mx)
+        c.save()
+        c.clipPath(path)
+        c.drawBitmap(art, cropOf(art, rect.width(), rect.height()), rect, Paint(Paint.FILTER_BITMAP_FLAG))
+        c.restore()
+        y += sh + 36f
     }
-    val top = EDGE
-    val rect = RectF((W - sw) / 2f, top, (W + sw) / 2f, top + sh)
-    val path = Path()
-    poly.toPath(path)
-    val bb = RectF()
-    path.computeBounds(bb, true)
-    val mx = android.graphics.Matrix()
-    mx.setRectToRect(bb, rect, android.graphics.Matrix.ScaleToFit.FILL)
-    path.transform(mx)
-    val lift = ColorUtils.blendARGB(tone.deep, 0xFF000000.toInt(), .25f)
-    c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = lift; setShadowLayer(36f, 0f, 14f, 0x66000000) })
-    c.save()
-    c.clipPath(path)
-    if (art != null) c.drawBitmap(art, cropOf(art, rect.width(), rect.height()), rect, Paint(Paint.FILTER_BITMAP_FLAG))
-    c.restore()
-    var y = rect.bottom + gap
-    c.put(kick, EDGE, y); y += kick.height + 14f
-    c.put(title, EDGE, y); y += title.height + 8f
-    under?.let { c.put(it, EDGE, y); y += it.height }
-    words?.let { c.put(it, EDGE, y + 26f) }
+    c.put(title, x0, y); y += title.height + 20f
+    if (t.under.isNotEmpty()) { y += pill(t.under, y, 26f, 560) + 18f }
+    words?.let {
+        val box = RectF(x0, y, x0 + full, y + it.height + 72f)
+        c.drawRoundRect(box, 56f, 56f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tonal })
+        c.put(it, x0 + 36f, y + 36f)
+    }
 }
 
 /** A ticket torn along a dashed line: the cover and title above, the words and a barcode on the stub. */

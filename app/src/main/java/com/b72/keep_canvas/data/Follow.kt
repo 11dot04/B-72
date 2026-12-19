@@ -50,8 +50,9 @@ object Follow {
         p(ctx).edit().putStringSet("done", s).apply()
     }
 
-    suspend fun search(q: String): List<Team> {
-        val j = json("$BASE/searchteams.php?t=${java.net.URLEncoder.encode(q, "UTF-8")}") as? JSONObject ?: return emptyList()
+    /** The teams found, an empty list when none match, and null when the service could not be reached at all. */
+    suspend fun search(q: String): List<Team>? {
+        val j = json("$BASE/searchteams.php?t=${java.net.URLEncoder.encode(q, "UTF-8")}") as? JSONObject ?: return null
         val a = j.optJSONArray("teams") ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
             Team(it.optString("idTeam"), it.optString("strTeam"), it.optString("strSport"), it.optString("strLeague"), it.optString("strBadge").ifEmpty { it.optString("strTeamBadge") })
@@ -61,13 +62,16 @@ object Follow {
     private suspend fun json(url: String): Any? = withContext(Dispatchers.IO) { fetchText(url)?.let { runCatching { org.json.JSONTokener(it).nextValue() }.getOrNull() } }
 
     /** Matches followed teams finished within the last [days] days that the person has not been asked about yet. */
-    suspend fun recent(ctx: Context, days: Int = 3): List<Match> {
+    suspend fun recent(ctx: Context, days: Int = 7): List<Match> {
         val now = System.currentTimeMillis()
         matchCache?.let { if (now - it.first < 3 * 3_600_000L) return it.second.filter { m -> !handled(ctx, m.eventId) } }
         val out = ArrayList<Match>()
         val today = LocalDate.now()
+        var failed = false
         for (t in teams.toList()) {
-            val a = (json("$BASE/eventslast.php?id=${t.id}") as? JSONObject)?.optJSONArray("results") ?: continue
+            val reply = json("$BASE/eventslast.php?id=${t.id}") as? JSONObject
+            if (reply == null) { failed = true; continue }
+            val a = reply.optJSONArray("results") ?: continue
             for (i in 0 until a.length()) {
                 val e = a.optJSONObject(i) ?: continue
                 val d = runCatching { LocalDate.parse(e.optString("dateEvent")) }.getOrNull() ?: continue
@@ -78,7 +82,8 @@ object Follow {
                 }
             }
         }
-        matchCache = now to out
+        // a failed request is never remembered: the next look tries again, instead of showing nothing for three hours
+        if (!failed) matchCache = now to out
         return out.filter { !handled(ctx, it.eventId) }.sortedBy { it.daysAgo }
     }
 }

@@ -56,6 +56,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.NotificationAdd
@@ -240,6 +242,8 @@ private fun NotePageBody(
     Redraws("page")
     var adding by remember { mutableStateOf(addFirst != null) }
     var tagging by remember { mutableStateOf(false) }
+    var showIdeas by remember { mutableStateOf(false) }
+    var showTags by remember { mutableStateOf(false) }
     // a photo or a drawing opened on the full-screen canvas: true when it is a drawing being changed, false when a photo is being drawn over
     var drawing by remember { mutableStateOf<DrawJob?>(null) }
 
@@ -311,7 +315,7 @@ private fun NotePageBody(
                     } else null,
                 )
             },
-            bar = notePill(pal, isAppDark(), MaterialTheme.colorScheme.surfaceContainerHighest), ink = MaterialTheme.colorScheme.onSurface,
+            bar = LocalFloat.current.container, ink = LocalFloat.current.ink,
         )
     }
     // The page is a card inset from the screen: grey all round (the status bar above it, a strip below it that holds undo, redo and the tag),
@@ -487,17 +491,37 @@ private fun NotePageBody(
             for (b in note.blocks) if (b.kind == Kind.Checklist) item(key = "l-${b.id}") {
                 InlineChecklist(b.checkItems, pal, focus = isDraft && b.checkItems.all { it.isBlank() }, seed = note.id.hashCode()) { onItems(b.id, it) }
             }
-            // after the person's own words, never before them
-            if (repo != null) item(key = "ideas") {
+            // after the person's own words, never before them. Ideas and tags are two quiet buttons at the right, not strips taking the page:
+            // a tap opens the one it names (springing open under the buttons), and typing anywhere else, or opening the other, puts it away again
+            item(key = "extras") {
                 val ideas = remember(note.blocks, note.tags) { note.ideas() }
-                IdeasStrip(ideas, pal.fg, { repo.addIdea(note.id, it) }, { repo.dismissIdea(note.id, it) }, Modifier.padding(top = 14.dp, bottom = 4.dp))
-            }
-            item(key = "tags") {
-                TagEditor(
-                    note.tags, allNotes, pal, onAddTag, onRemoveTag, onTag, onEditing = { tagging = it }, modifier = Modifier.padding(top = 10.dp),
-                    suggest = note.suggestedTags(), text = remember(note.blocks, note.title) { note.title + " " + note.blocks.joinToString(" ") { it.body } },
-                    starter = repo?.let { com.b72.keep_canvas.data.Kits.forProfile(it.profileId)?.tags }.orEmpty(),
-                )
+                val showIdeaButton = repo != null && ideas.isNotEmpty()
+                androidx.compose.runtime.LaunchedEffect(rich != null) { if (rich != null) { showIdeas = false; showTags = false } }
+                val open = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = .72f, stiffness = 380f)
+                val grow = androidx.compose.animation.expandVertically(open, expandFrom = Alignment.Top) +
+                    androidx.compose.animation.fadeIn(spring(stiffness = 500f)) +
+                    androidx.compose.animation.scaleIn(spring(dampingRatio = .72f, stiffness = 380f), initialScale = .9f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f))
+                val away = androidx.compose.animation.shrinkVertically(spring(stiffness = 600f), shrinkTowards = Alignment.Top) + androidx.compose.animation.fadeOut(spring(stiffness = 900f))
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+                        if (showIdeaButton) QuietTool(Icons.Rounded.AutoAwesome, "Ideas", showIdeas, pal.fg) { showIdeas = !showIdeas; if (showIdeas) showTags = false }
+                        QuietTool(Icons.Rounded.Sell, "Tags", showTags, pal.fg) { showTags = !showTags; if (showTags) showIdeas = false }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(showIdeas && showIdeaButton, enter = grow, exit = away) {
+                        IdeasStrip(ideas, pal.fg, { repo?.addIdea(note.id, it) }, { repo?.dismissIdea(note.id, it) }, Modifier.padding(top = 10.dp, bottom = 4.dp))
+                    }
+                    androidx.compose.animation.AnimatedVisibility(showTags, enter = grow, exit = away) {
+                        val cs = MaterialTheme.colorScheme
+                        Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cs.tertiaryContainer).padding(16.dp)) {
+                            TagEditor(
+                                note.tags, allNotes, NotePalette(pal.bg, cs.onTertiaryContainer, pal.primary, pal.seed), onAddTag, onRemoveTag, onTag,
+                                onEditing = { on -> if (tagging && !on) showTags = false; tagging = on },
+                                suggest = note.suggestedTags(), text = remember(note.blocks, note.title) { note.title + " " + note.blocks.joinToString(" ") { it.body } },
+                                starter = repo?.let { com.b72.keep_canvas.data.Kits.forProfile(it.profileId)?.tags }.orEmpty(),
+                            )
+                        }
+                    }
+                }
             }
             val words = note.blocks.filter { it.kind == Kind.Text }.sumOf { it.body.trim().split(Regex("\\s+")).count { w -> w.isNotEmpty() } }
             // the chosen tags sit at the bottom right of the page, beside the word count
@@ -527,8 +551,8 @@ private fun NotePageBody(
         // floating pills instead of a top bar: back on the left, undo and redo on the right; the title scrolls away under them
         run {
             // in the accent colour; the card's corners have a 36dp radius and the buttons 24dp, so with a 12dp inset each is concentric with the corner it sits in, an even gap all round the arc
-            val pill = MaterialTheme.colorScheme.tertiaryContainer
-            val inkOn = MaterialTheme.colorScheme.onTertiaryContainer
+            val pill = LocalFloat.current.container
+            val inkOn = LocalFloat.current.ink
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(CircleShape).background(pill).clickable(onClickLabel = "Back", onClick = onBack), contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = inkOn)
@@ -573,10 +597,9 @@ private fun NotePageBody(
             enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None,
         ) { HorizontalFloatingToolbar(
             expanded = barOpen,
-            // neutral on purpose: the page takes its colours from the note, so the bar must not share them
+            // the floating group's own colour: neither the page's nor the panels'
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = notePill(pal, isAppDark(), MaterialTheme.colorScheme.surfaceContainerHighest),
-                toolbarContentColor = MaterialTheme.colorScheme.onSurface,
+                toolbarContainerColor = LocalFloat.current.container, toolbarContentColor = LocalFloat.current.ink,
             ),
             // lifted off the page by a shadow, so it never merges with a panel of the same tone behind it
             modifier = Modifier.shadow(10.dp, CircleShape).container(SharedCtx(shared.st, this), "add", 28.dp, full = false),
@@ -754,4 +777,15 @@ private fun RecipeHeader(b: Block, title: String, pull: androidx.compose.ui.unit
             )
         }
     }
+}
+
+
+/** A small, quiet round button for a part of the page that stays shut until it is wanted; filled while its part is open. */
+@Composable
+private fun QuietTool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, ink: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(if (on) ink.copy(alpha = .14f) else Color.Transparent)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, label, Modifier.size(20.dp), tint = ink.copy(alpha = if (on) .95f else .6f)) }
 }

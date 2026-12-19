@@ -17,6 +17,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -152,6 +153,9 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                         val shared = SharedCtx(st, av)
                         // read here, not outside: an entry is kept while it is on the stack
                         val loaded = repo.loaded
+                        // a screen on its way out is still drawn (its card flies home) but must take no touches: its layout reports no size, so a tap
+                        // lands on what is underneath at once, and not on a page that is already leaving
+                        Box(Modifier.layout { m, c -> val p = m.measure(c); layout(if (av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit) 0 else p.width, if (av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit) 0 else p.height) { p.place(0, 0) } }) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalShared provides shared) {
                             when (screen) {
                                 is Screen.Page -> {
@@ -235,6 +239,7 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                                     } }
                                 }
                             }
+                        }
                         }
                     }
                 },

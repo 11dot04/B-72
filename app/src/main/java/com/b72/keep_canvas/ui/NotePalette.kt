@@ -70,7 +70,10 @@ private fun toneH(argb: Int, dh: Float, l: Float, sat: Float): Color {
  * the theme (the pills, the toolbar, menus, tag chips, the related panel) then belongs to the photo. No seed, no change.
  */
 fun noteScheme(base: androidx.compose.material3.ColorScheme, pal: NotePalette, dark: Boolean): androidx.compose.material3.ColorScheme {
-    val s = pal.seed ?: return base
+    val s = pal.seed ?: return base.copy(
+        secondaryContainer = base.surfaceContainerHigh, onSecondaryContainer = base.onSurface,
+        tertiaryContainer = base.surfaceContainerHigh, onTertiaryContainer = base.onSurface,
+    )
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(s, hsl)
     val a = hsl[1].coerceIn(.28f, .60f)
@@ -78,9 +81,10 @@ fun noteScheme(base: androidx.compose.material3.ColorScheme, pal: NotePalette, d
         primary = toneH(s, 0f, .78f, a), onPrimary = toneH(s, 0f, .15f, a),
         primaryContainer = toneH(s, 0f, .30f, a * .7f), onPrimaryContainer = toneH(s, 0f, .90f, a * .6f),
         secondary = toneH(s, 0f, .76f, a * .35f), onSecondary = toneH(s, 0f, .16f, a * .35f),
-        secondaryContainer = toneH(s, 0f, .28f, a * .35f), onSecondaryContainer = toneH(s, 0f, .90f, a * .35f),
+        // one colour for every container on the page (the related panel, the idea cards, the prose card): a step above the page, below the floating group
+        secondaryContainer = toneH(s, 0f, .25f, .18f), onSecondaryContainer = toneH(s, 0f, .92f, .12f),
         tertiary = toneH(s, 40f, .78f, a * .9f), onTertiary = toneH(s, 40f, .15f, a * .9f),
-        tertiaryContainer = toneH(s, 40f, .30f, a * .55f), onTertiaryContainer = toneH(s, 40f, .90f, a * .5f),
+        tertiaryContainer = toneH(s, 0f, .25f, .18f), onTertiaryContainer = toneH(s, 0f, .92f, .12f),
         background = pal.bg, onBackground = pal.fg, surface = pal.bg, onSurface = pal.fg,
         surfaceVariant = toneH(s, 0f, .26f, .28f), onSurfaceVariant = toneH(s, 0f, .80f, .22f),
         surfaceContainerLowest = toneH(s, 0f, .11f, .3f), surfaceContainerLow = toneH(s, 0f, .19f, .3f), surfaceContainer = toneH(s, 0f, .22f, .3f),
@@ -90,9 +94,9 @@ fun noteScheme(base: androidx.compose.material3.ColorScheme, pal: NotePalette, d
         primary = toneH(s, 0f, .34f, a), onPrimary = toneH(s, 0f, .97f, a),
         primaryContainer = toneH(s, 0f, .78f, a * .7f), onPrimaryContainer = toneH(s, 0f, .14f, a),
         secondary = toneH(s, 0f, .38f, a * .4f), onSecondary = toneH(s, 0f, .97f, a * .4f),
-        secondaryContainer = toneH(s, 0f, .80f, a * .4f), onSecondaryContainer = toneH(s, 0f, .14f, a * .4f),
+        secondaryContainer = toneH(s, 0f, .95f, .35f), onSecondaryContainer = toneH(s, 0f, .14f, .2f),
         tertiary = toneH(s, 40f, .36f, a * .9f), onTertiary = toneH(s, 40f, .97f, a * .9f),
-        tertiaryContainer = toneH(s, 40f, .80f, a * .6f), onTertiaryContainer = toneH(s, 40f, .14f, a * .8f),
+        tertiaryContainer = toneH(s, 0f, .95f, .35f), onTertiaryContainer = toneH(s, 0f, .14f, .2f),
         background = pal.bg, onBackground = pal.fg, surface = pal.bg, onSurface = pal.fg,
         surfaceVariant = toneH(s, 0f, .80f, .35f), onSurfaceVariant = toneH(s, 0f, .26f, .25f),
         surfaceContainerLowest = toneH(s, 0f, .96f, .4f), surfaceContainerLow = toneH(s, 0f, .92f, .4f), surfaceContainer = toneH(s, 0f, .89f, .4f),
@@ -107,8 +111,12 @@ val LocalAppSurface = androidx.compose.runtime.compositionLocalOf { Color.Unspec
 /** The floating toolbar's colour: the note's hue at a lightness the page and its panels never take, so the bar is neither. */
 fun notePill(pal: NotePalette, dark: Boolean, fallback: Color): Color {
     val s = pal.seed ?: return fallback
-    return toneH(s, 0f, if (dark) .40f else .66f, if (dark) .14f else .16f)
+    return toneH(s, 0f, if (dark) .38f else .70f, if (dark) .16f else .22f)
 }
+
+/** The floating group's colour (the bar, the back and undo buttons) and the ink on it. */
+class NoteFloat(val container: Color, val ink: Color)
+val LocalFloat = androidx.compose.runtime.compositionLocalOf { NoteFloat(Color.Unspecified, Color.Unspecified) }
 
 /** Puts [content] in the colours of one note's photo (or chosen colour); a note with neither keeps the app's theme. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
@@ -120,6 +128,11 @@ fun NoteTheme(note: Note, content: @androidx.compose.runtime.Composable () -> Un
     val scheme = androidx.compose.runtime.remember(pal.seed, dark, base) { noteScheme(base, pal, dark) }
     androidx.compose.material3.MaterialExpressiveTheme(
         colorScheme = scheme, motionScheme = MaterialTheme.motionScheme, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography,
-        content = { androidx.compose.runtime.CompositionLocalProvider(LocalAppSurface provides base.surface, content = content) },
+        content = {
+            val fl = androidx.compose.runtime.remember(pal.seed, dark, base) {
+                if (pal.seed == null) NoteFloat(base.tertiaryContainer, base.onTertiaryContainer) else NoteFloat(notePill(pal, dark, base.tertiaryContainer), scheme.onSurface)
+            }
+            androidx.compose.runtime.CompositionLocalProvider(LocalAppSurface provides base.surface, LocalFloat provides fl, content = content)
+        },
     )
 }

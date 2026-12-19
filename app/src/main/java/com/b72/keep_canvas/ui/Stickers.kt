@@ -39,6 +39,10 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -254,7 +258,7 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
         shot = f
         cam.launch(androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
     }
-    // the page follows the back gesture (it shrinks and slides a little as the finger moves, like the note pages), and closes on release
+    // the page follows the back gesture exactly as the note pages do: it shrinks to 90% and fades as the finger moves, and closes on release
     var backP by remember { mutableFloatStateOf(0f) }
     androidx.activity.compose.PredictiveBackHandler(view != null) { events ->
         try {
@@ -319,7 +323,7 @@ fun StickersScreen(repo: Repo, loaded: Loaded?, onBack: () -> Unit, onCanvas: (S
         androidx.compose.animation.AnimatedVisibility(visible = shownPage != null, enter = androidx.compose.animation.EnterTransition.None, exit = androidx.compose.animation.ExitTransition.None) {
           val p = shownPage ?: return@AnimatedVisibility
           val pageCtx = LocalShared.current?.let { SharedCtx(it.st, this) }
-          Box(Modifier.graphicsLayer { val k = 1f - .1f * backP; scaleX = k; scaleY = k; translationX = backP * 24.dp.toPx(); alpha = 1f - .25f * backP }.let { if (pageCtx != null) it.container(pageCtx, "art-$p", 28.dp) else it }.background(cs.surfaceContainerLow)) {
+          Box(Modifier.graphicsLayer { val k = 1f - .1f * backP; scaleX = k; scaleY = k; alpha = 1f - backP }.let { if (pageCtx != null) it.container(pageCtx, "art-$p", 28.dp) else it }.background(cs.surfaceContainerLow)) {
             ArtifactPage(p, onCanvases[p].orEmpty(), stamp = stampSrc[p], onRecut = { c -> recut(p, c) }, onBack = { view = null }, onCanvas = { view = null; onCanvas(it) }, onDelete = {
                 val undo = repo.removeStickerUndo(p); view = null
                 scope.launch { if (snack.showSnackbar("Artifact deleted", actionLabel = "Undo", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long) == androidx.compose.material3.SnackbarResult.ActionPerformed) undo() }
@@ -404,13 +408,18 @@ private fun StampSpecimen(path: String, src: File, crop0: StampCrop, tick: Int, 
     val fall = remember(path) { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(path) { fall.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 90f)) }
     val pb = photo
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(cs.surfaceContainerHigh)) {
-        if (pb == null) Box(Modifier.fillMaxWidth().height(320.dp)) else BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // two containers joined like the halves of a split button: tight corners where they meet, round ones outside
+    val joint = 4.dp
+    val upper = RoundedCornerShape(28.dp, 28.dp, 6.dp, 6.dp)
+    val lower = RoundedCornerShape(6.dp, 6.dp, 28.dp, 28.dp)
+    Box(Modifier.fillMaxWidth()) {
+        if (pb == null) Box(Modifier.fillMaxWidth().height(320.dp).clip(upper).background(cs.surfaceContainerHigh)) else BoxWithConstraints(Modifier.fillMaxWidth()) {
             val dens = LocalDensity.current
             val pw = pb.width.toFloat()
             val ph = pb.height.toFloat()
             val wPx = with(dens) { maxWidth.toPx() }
-            val hPx = wPx / (pw / ph).coerceIn(.75f, 3f)
+            // never taller than it is wide, so a portrait photo does not turn the page into one long picture to scroll past (it is cut to fit around the hole)
+            val hPx = wPx / (pw / ph).coerceIn(1f, 3f)
             val s = maxOf(wPx / pw, hPx / ph)
             val sNow by rememberUpdatedState(s)
             // the photo fills its frame; when it is cropped to fit, the frame is centred on the hole so the hole is always in view
@@ -421,25 +430,34 @@ private fun StampSpecimen(path: String, src: File, crop0: StampCrop, tick: Int, 
             val hw = (crop.r - crop.l) * pw * s
             val hh = (crop.b - crop.t) * ph * s
             val outline = remember(hw.roundToInt(), hh.roundToInt()) { com.b72.keep_canvas.data.stampOutline(hw, hh).asComposePath() }
-            val restTop = hPx + with(dens) { 28.dp.toPx() }
-            Column(Modifier.fillMaxWidth()) {
+            val restTop = hPx + with(dens) { (joint + 28.dp).toPx() }
+            // only the hole can be dragged (a little around it too): a finger anywhere else on the photo scrolls the page
+            val hole by rememberUpdatedState(androidx.compose.ui.geometry.Rect(hl, ht, hl + hw, ht + hh))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(joint)) {
                 Canvas(
-                    Modifier.fillMaxWidth().height(with(dens) { hPx.toDp() }).clipToBounds().pointerInput(pw, ph, wPx) {
-                        detectDragGestures(onDragEnd = { onRecut(crop) }) { change, drag ->
-                            change.consume()
-                            val w = crop.r - crop.l
-                            val h = crop.b - crop.t
-                            val nl = (crop.l + drag.x / (pw * sNow)).coerceIn(0f, 1f - w)
-                            val nt = (crop.t + drag.y / (ph * sNow)).coerceIn(0f, 1f - h)
-                            crop = StampCrop(nl, nt, nl + w, nt + h)
+                    Modifier.fillMaxWidth().height(with(dens) { hPx.toDp() }).clip(upper).pointerInput(pw, ph, wPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val slop = 24.dp.toPx()
+                            if (!hole.inflate(slop).contains(down.position)) return@awaitEachGesture
+                            drag(down.id) { change ->
+                                change.consume()
+                                val d = change.positionChange()
+                                val w = crop.r - crop.l
+                                val h = crop.b - crop.t
+                                val nl = (crop.l + d.x / (pw * sNow)).coerceIn(0f, 1f - w)
+                                val nt = (crop.t + d.y / (ph * sNow)).coerceIn(0f, 1f - h)
+                                crop = StampCrop(nl, nt, nl + w, nt + h)
+                            }
+                            onRecut(crop)
                         }
                     },
                 ) {
                     drawImage(pb, dstOffset = IntOffset(dx.roundToInt(), dy.roundToInt()), dstSize = IntSize((pw * s).roundToInt(), (ph * s).roundToInt()))
                     translate(hl, ht) { drawPath(outline, cs.surfaceContainerHigh) }
                 }
-                Box(Modifier.fillMaxWidth().height(with(dens) { (hh + 72.dp.toPx()).toDp() }).dotGrid(cs.onSurface.copy(alpha = .10f)), contentAlignment = Alignment.BottomCenter) {
-                    Text("DRAG ON THE PHOTO TO CUT IT AGAIN", style = Mono10, color = cs.onSurfaceVariant.copy(alpha = .6f), modifier = Modifier.padding(bottom = 12.dp))
+                Box(Modifier.fillMaxWidth().height(with(dens) { (hh + 72.dp.toPx()).toDp() }).clip(lower).background(cs.surfaceContainerHigh).dotGrid(cs.onSurface.copy(alpha = .10f)), contentAlignment = Alignment.BottomCenter) {
+                    Text("DRAG THE HOLE TO CUT IT AGAIN", style = Mono10, color = cs.onSurfaceVariant.copy(alpha = .6f), modifier = Modifier.padding(bottom = 12.dp))
                 }
             }
             stamp?.let { b ->
