@@ -621,7 +621,7 @@ private fun FeatureTile(n: Note, shared: SharedCtx, grow: Boolean = true, onClic
     val t = n.title
     Box(Modifier.fillMaxWidth().then(if (grow && Opening.revisit != n.id) Modifier.container(shared, "card-${n.id}", 36.dp) else Modifier).clip(shape).background(bg).clickable(onClickLabel = "Open note", onClick = { ticks.tick(); onClick() })) {
         if (img != null) {
-            Box(Modifier.fillMaxWidth().aspectRatio(.92f)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.45f)) {
                 Image(
                     img!!, null,
                     Modifier.fillMaxSize().shared(shared, "img-${n.id}").blur(
@@ -641,12 +641,12 @@ private fun FeatureTile(n: Note, shared: SharedCtx, grow: Boolean = true, onClic
             }
         } else {
             // as tall as its words need (the date above, the words below), no longer held open to a fixed height
-            Column(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Meta(n, fg.copy(alpha = .65f))
                     Icon(Icons.Rounded.ArrowOutward, null, Modifier.size(20.dp), tint = fg)
                 }
-                Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (t.isNotEmpty()) FitTitle(t, fg, n.id, Modifier, maxLines = 3, style = n.layout)
                     Preview(n, fg)
                 }

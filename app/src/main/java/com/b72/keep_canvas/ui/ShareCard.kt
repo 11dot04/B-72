@@ -450,7 +450,8 @@ private fun panelLook(c: Canvas, t: CardText, art: Bitmap?, tone: Tone, f: Fonts
         val maxH = room.coerceIn(H * .24f, H * .5f)
         var sw = full.toFloat()
         var sh: Float
-        if (cover || (ratio > .9f && ratio < 1.15f)) { val r = if (cover) ratio.coerceIn(1f, 1.5f) else 1f; sh = minOf(maxH, sw * r); sw = sh / r }
+        if (cover || (ratio > .9f && ratio < 1.15f)) { // a cover or poster is cropped to the regular shape (a little of its edge is lost), never stretched to fit it
+            sh = minOf(maxH, sw); sw = sh }
         else if (poly === ms.Arch) { sh = minOf(maxH, sw * 1.2f); sw = minOf(sw, sh / 1.1f) }
         else { sh = minOf(maxH, sw * .62f) }
         val rect = RectF(card.centerX() - sw / 2f, y, card.centerX() + sw / 2f, y + sh)

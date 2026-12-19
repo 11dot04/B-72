@@ -102,18 +102,16 @@ private fun IdeaCard(n: Int, i: Idea, onAdd: (Idea) -> Unit, onDismiss: (Idea) -
     val uri = LocalUriHandler.current
     val shape = listOf(MaterialShapes.Cookie6Sided, MaterialShapes.Flower, MaterialShapes.Gem, MaterialShapes.Clover4Leaf, MaterialShapes.Bun)[n % 5].toShape()
     val ink = cs.onTertiaryContainer
-    var full by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    Box(modifier.background(cs.tertiaryContainer).onSizeChanged { full = it.width.toFloat() }) {
+    Box(modifier.background(cs.tertiaryContainer)) {
         // the shape stays; everything else fades as the card is cut off.
-        // The card is laid out at its full width and cut by its mask, so on a narrowed card the shape slides from its place at the start of
-        // the full card to the middle of the part still showing. How narrow the card is comes from the mask against the full width, not from
-        // the text's fade; a mask that does not make sense against the card (outside it, or empty) leaves the shape where it is.
+        // The card is laid out at its full width and the carousel cuts it with a mask centred on it, so the shape sits 16 dp inside the mask's
+        // left edge while there is room for that, and in the middle of what is left once the mask is narrower than the shape plus its margins.
         Box(Modifier.padding(16.dp).offset {
             val r = mask()
-            val w = full
-            val sane = w > 0f && r.width > 1f && r.left >= -1f && r.right <= w + 1f
-            val t = if (sane) (1f - r.width / w).coerceIn(0f, 1f) else 0f
-            IntOffset((((r.center.x - 20.dp.toPx()) - 16.dp.toPx()) * t).roundToInt(), 0)
+            if (r.width <= 1f) IntOffset.Zero else {
+                val lead = minOf(16.dp.toPx(), (r.width - 40.dp.toPx()) / 2f)
+                IntOffset(((r.left + lead) - 16.dp.toPx()).roundToInt(), 0)
+            }
         }.size(40.dp).clip(shape).background(ink.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
             Icon(iconFor(i.kind), null, Modifier.size(20.dp), tint = ink)
         }

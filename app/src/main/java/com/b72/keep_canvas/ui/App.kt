@@ -155,7 +155,9 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                         val loaded = repo.loaded
                         // a screen on its way out is still drawn (its card flies home) but must take no touches: its layout reports no size, so a tap
                         // lands on what is underneath at once, and not on a page that is already leaving
-                        Box(Modifier.layout { m, c -> val p = m.measure(c); layout(if (av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit) 0 else p.width, if (av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit) 0 else p.height) { p.place(0, 0) } }) {
+                        // (Never the tabs: they leave while a page opens, and must stay full size under it. At zero size the list was dropped at once
+                        // and the page grew out of a black screen.)
+                        Box(Modifier.layout { m, c -> val p = m.measure(c); val gone = screen !is Screen.Root && av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit; layout(if (gone) 0 else p.width, if (gone) 0 else p.height) { p.place(0, 0) } }) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalShared provides shared) {
                             when (screen) {
                                 is Screen.Page -> {

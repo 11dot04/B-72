@@ -47,6 +47,17 @@ fun canPopOut(b: Block, photos: Int = 1): Boolean {
     }
 }
 
+/**
+ * Whether the subject itself breaks out of the shape: only when the gate found one clear, whole subject whose top is not cut by the photo's
+ * edge (a tower, say). Anything else, including a photo the person switched pop-out on for by hand, is simply the photo cropped to a
+ * Material shape.
+ */
+fun headPops(b: Block): Boolean {
+    if (b.cutPath() == null) return false
+    val top = b.nums("cutBox")?.takeIf { it.size >= 4 }?.get(1) ?: return false
+    return (b.dbl("cutOk") ?: 0.0) >= 1.0 && b.cutFrac() in .05..0.6 && top >= .02
+}
+
 /** Why the gate said no, in words; empty when it passed or there is no cut-out. */
 fun popWhy(b: Block): String = if (b.cutPath() == null) "" else b.str("cutWhy").orEmpty()
 
@@ -125,6 +136,7 @@ private fun DrawScope.drawCover(img: ImageBitmap, filter: ColorFilter?, blend: B
  * and only its head breaks out. Always a square, clamped to the area.
  */
 fun popFrame(b: Block, w: Float, h: Float): Rect {
+    if (!headPops(b)) { val d = min(w, h); return Rect((w - d) / 2, (h - d) / 2, (w + d) / 2, (h + d) / 2) }
     val s = subjectIn(b, w, h) ?: Rect(w * .2f, h * .1f, w * .8f, h * .8f)
     val poke = s.height * (if (s.height / max(1f, s.width) > 1.5f) .16f else .22f)
     val top0 = s.top + poke
@@ -140,7 +152,8 @@ fun popFrame(b: Block, w: Float, h: Float): Rect {
 @Composable
 fun PopOut(block: Block, fill: Color, tint: Color?, shapeSeed: Int, modifier: Modifier = Modifier) {
     val photo by produceState<ImageBitmap?>(block.path?.let { Images.peek(it, 1100) }, block.path) { value = block.path?.let { Images.load(it, 1100) } }
-    val cut by produceState<ImageBitmap?>(block.cutPath()?.let { Images.peek(it, 1100) }, block.id) { value = block.cutPath()?.let { Images.load(it, 1100) } }
+    val head = headPops(block)
+    val cut by produceState<ImageBitmap?>(if (head) block.cutPath()?.let { Images.peek(it, 1100) } else null, block.id, head) { value = if (head) block.cutPath()?.let { Images.load(it, 1100) } else null }
     val shape = PopShapes[shapeSeed % PopShapes.size]
     val filter = tint?.let { ColorFilter.tint(it, BlendMode.Color) }
     // A subject that runs into the photo's bottom or side edges (a shoulder-up selfie) would hang out of the shape as a flat slab,

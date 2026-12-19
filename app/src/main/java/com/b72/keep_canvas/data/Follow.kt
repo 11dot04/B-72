@@ -19,7 +19,9 @@ class Match(val eventId: String, val team: Team, val title: String, val score: S
  * when a followed team has played in the last few days the Notes tab gently asks for the person's thoughts on it.
  */
 object Follow {
-    private const val BASE = "https://www.thesportsdb.com/api/v1/json/3"
+    // the free key is 123 (the old shared key 3 now often answers with an error page), so both are tried, the current one first
+    private val KEYS = listOf("123", "3")
+    private fun base(k: String) = "https://www.thesportsdb.com/api/v1/json/$k"
     val teams = mutableStateListOf<Team>()
     private var matchCache: Pair<Long, List<Match>>? = null
 
@@ -52,11 +54,16 @@ object Follow {
 
     /** The teams found, an empty list when none match, and null when the service could not be reached at all. */
     suspend fun search(q: String): List<Team>? {
-        val j = json("$BASE/searchteams.php?t=${java.net.URLEncoder.encode(q, "UTF-8")}") as? JSONObject ?: return null
+        val j = api("searchteams.php?t=${java.net.URLEncoder.encode(q, "UTF-8")}") as? JSONObject ?: return null
         val a = j.optJSONArray("teams") ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map {
             Team(it.optString("idTeam"), it.optString("strTeam"), it.optString("strSport"), it.optString("strLeague"), it.optString("strBadge").ifEmpty { it.optString("strTeamBadge") })
         }.filter { it.id.isNotEmpty() && it.name.isNotEmpty() }
+    }
+
+    private suspend fun api(path: String): Any? {
+        for (k in KEYS) { val r = json("${base(k)}/$path"); if (r is JSONObject) return r }
+        return null
     }
 
     private suspend fun json(url: String): Any? = withContext(Dispatchers.IO) { fetchText(url)?.let { runCatching { org.json.JSONTokener(it).nextValue() }.getOrNull() } }
@@ -69,7 +76,7 @@ object Follow {
         val today = LocalDate.now()
         var failed = false
         for (t in teams.toList()) {
-            val reply = json("$BASE/eventslast.php?id=${t.id}") as? JSONObject
+            val reply = api("eventslast.php?id=${t.id}") as? JSONObject
             if (reply == null) { failed = true; continue }
             val a = reply.optJSONArray("results") ?: continue
             for (i in 0 until a.length()) {

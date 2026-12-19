@@ -409,7 +409,7 @@ private fun NotePageBody(
                     // rides up over the title's last line.
                     val hPx = wPx * 1.2f
                     val frame = com.b72.keep_canvas.ui.popFrame(hero, wPx, hPx)
-                    val s = com.b72.keep_canvas.ui.subjectIn(hero, wPx, hPx)
+                    val s = if (com.b72.keep_canvas.ui.headPops(hero)) com.b72.keep_canvas.ui.subjectIn(hero, wPx, hPx) else null
                     // FitTitle draws every line in a box of 0.9 x its size (not the measured text height), and a script title is drawn another way altogether:
                     // the shape may rise into the last box by a hair, never by a share of a taller measured line
                     val last = if (isScriptTitle(title, note.layout)) 0f else (lay?.sizes?.lastOrNull() ?: 0f) * .9f

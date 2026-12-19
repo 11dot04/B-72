@@ -127,7 +127,7 @@ private fun lumaIn(bm: ImageBitmap?, w: Float, h: Float, r: Rect): Float {
 @Composable
 fun CoverBlock(title: String, photo: Block, pal: NotePalette, seed: String, tint: Boolean, onTitle: () -> Unit, onView: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(36.dp)
-    val cut by produceState<ImageBitmap?>(null, photo.id, photo.path) { value = if (canPopOut(photo)) photo.cutPath()?.let { Images.load(it, 1100) } else null }
+    val cut by produceState<ImageBitmap?>(null, photo.id, photo.path) { value = if (canPopOut(photo) && headPops(photo)) photo.cutPath()?.let { Images.load(it, 1100) } else null }
     val small by produceState<ImageBitmap?>(null, photo.path) { value = Images.load(photo.path!!, 240) }
     BoxWithConstraints(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         val wPx = with(LocalDensity.current) { maxWidth.toPx() }

@@ -304,22 +304,14 @@ fun RelatedMosaic(from: String, related: List<Note>, pal: NotePalette, onOpen: (
             modifier = Modifier.padding(top = 16.dp).fillMaxWidth().height(196.dp),
         ) {
             items(related.size, key = { related[it].id }) { i ->
-                // the share of the card still showing: its words are put away while the panel's edge cuts it
-                val share = {
-                    val it = row.layoutInfo.visibleItemsInfo.firstOrNull { v -> v.index == i }
-                    if (it == null) 0f else {
-                        val vw = row.layoutInfo.viewportEndOffset
-                        ((minOf(it.offset + it.size, vw) - maxOf(it.offset, 0)).toFloat() / it.size.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    }
-                }
-                RelatedTile(from, related[i], ink, onOpen, Modifier.width(160.dp).fillMaxHeight().clip(RoundedCornerShape(26.dp)), share)
+                RelatedTile(from, related[i], ink, onOpen, Modifier.width(160.dp).fillMaxHeight().clip(RoundedCornerShape(26.dp)))
             }
         }
     }
 }
 
 @Composable
-private fun RelatedTile(from: String, r: Note, ink: Color, onOpen: (String) -> Unit, modifier: Modifier, visible: () -> Float = { 1f }) {
+private fun RelatedTile(from: String, r: Note, ink: Color, onOpen: (String) -> Unit, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val path = r.cover?.path
     val ticks = rememberTicks()
@@ -332,9 +324,8 @@ private fun RelatedTile(from: String, r: Note, ink: Color, onOpen: (String) -> U
         if (path != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to Color.Black.copy(alpha = .7f))))
         val preview = remember(r) { notePreview(r).ifBlank { r.snippet(80) } }
         val tint = if (path != null) Color.White else ink
-        // the words fade while the card is cut by the panel's edge, so a half-shown card is a clean tile, not a cut sentence; a note with no photo keeps its icon
         if (path == null) Icon(Icons.Rounded.EditNote, null, Modifier.align(Alignment.BottomEnd).padding(12.dp).size(22.dp), tint = ink.copy(alpha = .55f))
-        Column(Modifier.align(if (path != null) Alignment.BottomStart else Alignment.TopStart).padding(12.dp).graphicsLayer { alpha = ((visible() - .72f) / .22f).coerceIn(0f, 1f) }) {
+        Column(Modifier.align(if (path != null) Alignment.BottomStart else Alignment.TopStart).padding(12.dp)) {
             if (r.title.isNotBlank()) Text(r.title, maxLines = if (path != null) 2 else 3, overflow = TextOverflow.Ellipsis, style = flexStyle(17.sp, wght = 700, rond = 40f, lh = 1.05f), color = tint)
             if (preview.isNotBlank() && preview != r.title) Text(
                 preview, maxLines = if (path != null) 2 else 6, overflow = TextOverflow.Ellipsis,
