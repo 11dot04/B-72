@@ -115,7 +115,11 @@ dependencies {
     // the optional on-device sentence encoder behind "Related" (the model file is added to assets by the build)
     implementation("com.google.mediapipe:tasks-text:latest.release")
     // the optional on-device assistant (runs a downloaded .litertlm model; nothing is bundled)
-    implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
+    // "latest.release" moved on and now brings litert and litert-ynnpack, which both contain org.tensorflow.lite.* (a duplicate-class build failure).
+    // The plain litert runtime is kept; ynnpack is only an optional faster CPU path.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release") {
+        exclude(group = "com.google.ai.edge.litert", module = "litert-ynnpack")
+    }
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     // Drive backup: the sign-in/consent screen for the app-data scope
     implementation("com.google.android.gms:play-services-auth:21.3.0")
