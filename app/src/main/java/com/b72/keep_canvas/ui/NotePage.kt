@@ -340,7 +340,10 @@ private fun NotePageBody(
     Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding().padding(bottom = keyGap)) {
     Spacer(Modifier.height(if (inset) 6.dp else 0.dp))
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = side).container(shared, "card-${note.id}", 36.dp, reveal = true, restRadius = cardR, settle = if (inset) .84f else .9f).clip(RoundedCornerShape(cardR)).background(pal.bg)) {
-        val w = maxWidth - 32.dp
+        // a wide window (landscape, a tablet) keeps the page's words in a reading column in the middle; the page itself still fills the window
+        val column = minOf(maxWidth, 720.dp)
+        val gutter = (maxWidth - column) / 2 + 16.dp
+        val w = column - 32.dp
         val wPx = with(density) { w.toPx() }
         val lay = if (title.isNotEmpty()) rememberTitleLay(title, wPx, note.id, style = note.layout) else null
         // a watermark, for some notes: a faint one-colour emoji for what the title is about, half off the bottom right corner, under the words
@@ -356,7 +359,7 @@ private fun NotePageBody(
         LazyColumn(
             state = ls,
             modifier = Modifier.fillMaxSize().imePadding().onGloballyPositioned { vp = it.boundsInRoot() },
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 72.dp, bottom = bottom + (maxHeight * .5f).coerceAtLeast(112.dp)),
+            contentPadding = PaddingValues(start = gutter, end = gutter, top = top + 72.dp, bottom = bottom + (maxHeight * .5f).coerceAtLeast(112.dp)),
         ) {
             // the title is a field when there is none yet (or after a tap); otherwise it is the big flexing title
             val explicit = note.blocks.firstOrNull { it.kind != Kind.Checklist && it.title.isNotBlank() }?.title.orEmpty()

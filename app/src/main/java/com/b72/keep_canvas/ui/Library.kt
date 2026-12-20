@@ -336,7 +336,10 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
                 style = flexStyle(40.sp, wght = 560, wdth = 96f, lh = 1f), color = cs.onSurface, modifier = Modifier.padding(horizontal = 20.dp),
             )
             Text(cur.second.recSub(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp))
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            // a wide window (a tablet, or a phone on its side) sets the shelf and the featured panel side by side instead of one under the other
+            val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 700
+            val shelfBlock: @Composable (Modifier) -> Unit = { m ->
+            BoxWithConstraints(m.padding(top = 14.dp)) {
                 val side = (maxWidth - 220.dp) / 2
                 LazyRow(
                     state = ls, flingBehavior = rememberSnapFlingBehavior(ls),
@@ -367,10 +370,12 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
                     }
                 }
             }
+            }
             // the featured panel: what you wrote about it
             val note: Note = cur.first
+            val panelBlock: @Composable (Modifier) -> Unit = { m ->
             Column(
-                Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth().keyContainer("card-" + rememberCarrierId(note.id), 32.dp).clip(RoundedCornerShape(32.dp)).background(cs.surfaceContainerHigh)
+                m.padding(horizontal = 16.dp, vertical = 16.dp).keyContainer("card-" + rememberCarrierId(note.id), 32.dp).clip(RoundedCornerShape(32.dp)).background(cs.surfaceContainerHigh)
                     .clickable(onClickLabel = "Open the note") { ticks.tick(); onOpen(note.id) }.padding(20.dp),
             ) {
                 // what it is, then what it is about (and, under that, what you made of it), as the concept's panel has it
@@ -401,6 +406,9 @@ fun LibraryScreen(loaded: Loaded?, onOpen: (String) -> Unit, onAdd: (Kind) -> Un
                     Text("Share as image", Modifier.padding(start = 8.dp))
                 }
             }
+            }
+            if (wide) Row(Modifier.fillMaxWidth()) { shelfBlock(Modifier.weight(1f)); panelBlock(Modifier.weight(1f)) }
+            else { shelfBlock(Modifier.fillMaxWidth()); panelBlock(Modifier.fillMaxWidth()) }
         }
         // room below the last thing, so it can be scrolled clear of the floating bar
         Spacer(Modifier.height(150.dp))
