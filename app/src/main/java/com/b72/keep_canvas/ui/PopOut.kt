@@ -53,9 +53,34 @@ fun canPopOut(b: Block, photos: Int = 1): Boolean {
  * Material shape.
  */
 fun headPops(b: Block): Boolean {
-    if (b.cutPath() == null) return false
-    val top = b.nums("cutBox")?.takeIf { it.size >= 4 }?.get(1) ?: return false
-    return (b.dbl("cutOk") ?: 0.0) >= 1.0 && b.cutFrac() in .05..0.6 && top >= .02
+    val path = b.cutPath() ?: return false
+    if (!((b.dbl("cutOk") ?: 0.0) >= 1.0 && b.cutFrac() in .05..0.6)) return false
+    val top = b.nums("cutBox")?.takeIf { it.size >= 4 }?.get(1) ?: return true
+    return top >= .02 || topSpan(path) <= .3f
+}
+
+private val topSpans = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
+/**
+ * How much of the photo's width the subject fills along its very top. A head that just reaches the top edge (a seated person) is a small
+ * share; a subject sliced flat by the edge (a flower, a wall of leaves) is a wide one. Read once per cut-out from a small copy of it.
+ */
+private fun topSpan(path: String): Float = topSpans.getOrPut(path) {
+    runCatching {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, o)
+        var s = 1
+        while (o.outWidth / (s * 2) >= 160) s *= 2
+        val bm = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) ?: return@runCatching 1f
+        val rows = maxOf(2, bm.height / 50)
+        var cols = 0
+        for (x in 0 until bm.width) {
+            var hit = false
+            for (y in 0 until rows) if (android.graphics.Color.alpha(bm.getPixel(x, y)) > 128) { hit = true; break }
+            if (hit) cols++
+        }
+        (cols.toFloat() / bm.width).also { bm.recycle() }
+    }.getOrDefault(1f)
 }
 
 /** Why the gate said no, in words; empty when it passed or there is no cut-out. */

@@ -21,7 +21,7 @@ object Vision {
     suspend fun labels(ctx: Context, path: String): String? {
         if (!File(path).exists()) return null
         return runCatching {
-            labeler.process(InputImage.fromFilePath(ctx, Uri.fromFile(File(path)))).await()
+            labeler.process(kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { InputImage.fromFilePath(ctx, Uri.fromFile(File(path))) }).await()
                 .sortedByDescending { it.confidence }.take(10).joinToString(",") { "${it.text.replace(',', ' ').replace(':', ' ')}:${"%.2f".format(java.util.Locale.US, it.confidence)}" }
         }.getOrNull()
     }

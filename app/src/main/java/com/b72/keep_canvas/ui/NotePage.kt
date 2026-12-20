@@ -333,7 +333,11 @@ private fun NotePageBody(
     androidx.compose.runtime.CompositionLocalProvider(LocalJournalFont provides journalFace) {
     Box(Modifier.fillMaxSize()) {
     Box(Modifier.matchParentSize().graphicsLayer { alpha = frameA }.background(frame))
-    Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding()) {
+    // with the keyboard up, the inset card stops a little short of it instead of sitting right on its edge
+    val keyGap by androidx.compose.animation.core.animateDpAsState(
+        if (inset && androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0) 10.dp else 0.dp, androidx.compose.animation.core.tween(180), label = "keyGap",
+    )
+    Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding().padding(bottom = keyGap)) {
     Spacer(Modifier.height(if (inset) 6.dp else 0.dp))
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = side).container(shared, "card-${note.id}", 36.dp, reveal = true, restRadius = cardR, settle = if (inset) .84f else .9f).clip(RoundedCornerShape(cardR)).background(pal.bg)) {
         val w = maxWidth - 32.dp
