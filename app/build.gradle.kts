@@ -104,8 +104,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.graphics:graphics-shapes:1.1.0")
     implementation("androidx.palette:palette:1.0.0")
-    implementation("com.google.mlkit:text-recognition:16.0.1")
-    implementation("com.google.mlkit:image-labeling:17.0.9")
+    // Text recognition and image labelling come from Google Play services rather than being bundled: the same API, and about 4 MB and 5.7 MB
+    // less in the app. Their models are fetched once by Play services (the manifest asks for that at install time).
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.2")
+    implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     // dates, addresses and the like in a note's words (smart layout); handwriting to text (the drawing sheet)
     implementation("com.google.mlkit:entity-extraction:16.0.0-beta6")

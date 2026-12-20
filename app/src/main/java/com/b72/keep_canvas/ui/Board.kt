@@ -300,7 +300,10 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
     BoxWithConstraints(Modifier.fillMaxSize().keyContainer("board-$tag", 28.dp, reveal = true).background(t.bg).onGloballyPositioned { boardBounds = it.boundsInWindow() }) {
         val swPx = with(density) { maxWidth.toPx() }
         val shPx = with(density) { maxHeight.toPx() }
-        val cw = swPx * WIDE
+        // The canvas is sized from the window's shorter side, held to a phone-sized reference. A phone on its side then shows the same cards at the same
+        // size over a wider stretch of canvas (rather than cards that grow with the width), and a tablet shows more cards instead of enormous ones.
+        // In portrait on a phone this is the width itself, so every saved layout comes out exactly as before.
+        val cw = minOf(swPx, shPx, with(density) { 520.dp.toPx() }) * WIDE
         val s = remember(cw, density, tm) { Scale(cw, density, tm) }
         val topInset = with(density) { WindowInsets.statusBars.getTop(density).toFloat() } + with(density) { 72.dp.toPx() }
 
@@ -486,7 +489,7 @@ fun BoardScreen(repo: Repo, loaded: Loaded?, tag: String, onBack: () -> Unit, on
                 onDismissRequest = { textEdit = null },
                 title = { Text(if (id == null) "Add text" else "Edit text") },
                 text = {
-                    androidx.compose.foundation.layout.Column {
+                    androidx.compose.foundation.layout.Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                         // what it will look like, in the chosen face
                         androidx.compose.material3.Surface(
                             Modifier.fillMaxWidth().padding(bottom = 12.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,

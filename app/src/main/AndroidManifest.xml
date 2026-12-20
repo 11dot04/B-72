@@ -43,6 +43,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="${appLabel}"
         android:theme="@style/Theme.B72">
+        <!-- the on-device models Play services should fetch right after install: text reading, image labels, subject cut-outs -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr,ica,subject_segment" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -335,7 +336,7 @@ private fun NotePageBody(
     Box(Modifier.matchParentSize().graphicsLayer { alpha = frameA }.background(frame))
     // with the keyboard up, the inset card stops a little short of it instead of sitting right on its edge
     val keyGap by androidx.compose.animation.core.animateDpAsState(
-        if (inset && androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density) > 0) 10.dp else 0.dp, androidx.compose.animation.core.tween(180), label = "keyGap",
+        if (inset && WindowInsets.ime.getBottom(density) > 0) 10.dp else 0.dp, androidx.compose.animation.core.tween(180), label = "keyGap",
     )
     Column(Modifier.fillMaxSize().imePadding().statusBarsPadding().navigationBarsPadding().padding(bottom = keyGap)) {
     Spacer(Modifier.height(if (inset) 6.dp else 0.dp))
