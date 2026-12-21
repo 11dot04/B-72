@@ -17,6 +17,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -157,7 +158,11 @@ fun App(share: com.b72.keep_canvas.data.Share? = null, onShareHandled: () -> Uni
                         // lands on what is underneath at once, and not on a page that is already leaving
                         // (Never the tabs: they leave while a page opens, and must stay full size under it. At zero size the list was dropped at once
                         // and the page grew out of a black screen.)
-                        Box(Modifier.layout { m, c -> val p = m.measure(c); val gone = screen !is Screen.Root && av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit; layout(if (gone) 0 else p.width, if (gone) 0 else p.height) { p.place(0, 0) } }) {
+                        // A zero size alone is not enough: Compose still hit-tests the children of a node that has no pointer handling of its own, however small it is,
+                        // so the leaving page kept catching taps until its card had finished flying home. A clipping layer on that zero-size node is what makes
+                        // the hit test stop there (a point outside a clip is never tested against what is inside it); what is drawn in the overlay still flies.
+                        val gone = screen !is Screen.Root && av.transition.targetState == androidx.compose.animation.EnterExitState.PostExit
+                        Box(Modifier.then(if (gone) Modifier.clip(androidx.compose.ui.graphics.RectangleShape) else Modifier).layout { m, c -> val p = m.measure(c); layout(if (gone) 0 else p.width, if (gone) 0 else p.height) { p.place(0, 0) } }) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalShared provides shared) {
                             when (screen) {
                                 is Screen.Page -> {
